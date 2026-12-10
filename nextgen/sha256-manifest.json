@@ -46,8 +46,13 @@
     },
     {
       "path": "docs/ACCEPTANCE-MATRIX.json",
-      "bytes": 8065,
-      "sha256": "3680dabf7116da72c3264c2c03a5ccbddb498563727e5fc608f322d5371bd191"
+      "bytes": 8589,
+      "sha256": "c0f428f7256924125ae7ecd1d1c3b53463a4ae89b4cd262e4010e98ebfac640b"
+    },
+    {
+      "path": "docs/ADVANCED-CONNECTIVITY.md",
+      "bytes": 2773,
+      "sha256": "852665f266e07c75bb7e279f799a5fdbd9cb99c0bb03b464e2fea4e0f1b8f894"
     },
     {
       "path": "docs/BENCHMARK-PROTOCOL.md",
@@ -105,14 +110,19 @@
       "sha256": "586ac8117ce67fec819bf5a8bdc2a97c5f8107bb7bdb62301a3443e3fa14dd2c"
     },
     {
+      "path": "engine/lib/advanced-transport.mjs",
+      "bytes": 10087,
+      "sha256": "eec8ca6d696799c51c2351c136291b2159bc577a216fae8c2a4cf3e55c5ca9e7"
+    },
+    {
       "path": "engine/lib/bandwidth.mjs",
       "bytes": 1308,
       "sha256": "96982b6a09e2cd6a46b08e57d87ebb22ee8db88e23e9fbe69d6105a445671ba8"
     },
     {
       "path": "engine/lib/downloader.mjs",
-      "bytes": 25455,
-      "sha256": "5a92cd5043d459843f866af6d57f5ed36716ca37448a876402a38fbcd20a4419"
+      "bytes": 25503,
+      "sha256": "58f67eb4ac5c8b92ddc62750b90177ac5da5e3ef9a49461782f1d52f23717f26"
     },
     {
       "path": "engine/lib/preflight.mjs",
@@ -131,8 +141,8 @@
     },
     {
       "path": "engine/lib/transport.mjs",
-      "bytes": 10426,
-      "sha256": "e40c49c2f6d9ca18a5a034661676cf81407becddd78c6f18d03769583f661f28"
+      "bytes": 10928,
+      "sha256": "13e90a9a7981d5902b748acce08b1720714ce9a500e1fb64e0e737b3069d362b"
     },
     {
       "path": "engine/package.json",
@@ -148,6 +158,11 @@
       "path": "engine/test/adaptive.test.mjs",
       "bytes": 8699,
       "sha256": "a43e855619f60f6e84db03629ebeac67f87d9a560c40e400226b8ab6f73514f4"
+    },
+    {
+      "path": "engine/test/advanced-transport.test.mjs",
+      "bytes": 5946,
+      "sha256": "0701ba1c41a91e33891d42882d5e97602715d48545b284714889527197119212"
     },
     {
       "path": "engine/test/bandwidth.test.mjs",
@@ -241,8 +256,8 @@
     },
     {
       "path": "extension/edge/background.js",
-      "bytes": 4234,
-      "sha256": "454c005b9f359cc87f44c8b4de8d26ba8f6096ae7445b2f102a407fedeae1ecc"
+      "bytes": 5410,
+      "sha256": "7fb368dcd7f74b91953d5f0bf1a782453f5ab2a74e17b92aad2809493e4de953"
     },
     {
       "path": "extension/edge/capture-policy.mjs",
@@ -271,8 +286,8 @@
     },
     {
       "path": "extension/firefox.test.mjs",
-      "bytes": 4044,
-      "sha256": "7d37658be73b0bf5114e507738b921042a78b89fb3d6d7e1b016c081f7b2cd06"
+      "bytes": 4839,
+      "sha256": "9d5044753983a9528f7eb8360c36ce1a5114d211a2d273cfd25a8d3d2eddda4a"
     },
     {
       "path": "extension/firefox/README.md",
@@ -281,8 +296,8 @@
     },
     {
       "path": "extension/firefox/background.js",
-      "bytes": 4527,
-      "sha256": "08da2a5468476e139020acf835ec0881c1b8c9d906ee9d360ceb05de2ec769d0"
+      "bytes": 5589,
+      "sha256": "8b598438804f76730bac8e934ad6f6a0093e4c4d666193e164c270b3f83d8f16"
     },
     {
       "path": "extension/firefox/manifest.json",
@@ -311,13 +326,13 @@
     },
     {
       "path": "extension/mv3.test.mjs",
-      "bytes": 3832,
-      "sha256": "4fb152e71e821dee3be6c6c41a2ca08ab6284943b4e485dafc3baee3fc15fad8"
+      "bytes": 5021,
+      "sha256": "9db311002f0c1527f197c6ba4d78e1a4e6ef1dd0ea473459ae3edcdce0fd9656"
     },
     {
       "path": "extension/mv3/background.js",
-      "bytes": 4234,
-      "sha256": "454c005b9f359cc87f44c8b4de8d26ba8f6096ae7445b2f102a407fedeae1ecc"
+      "bytes": 5410,
+      "sha256": "7fb368dcd7f74b91953d5f0bf1a782453f5ab2a74e17b92aad2809493e4de953"
     },
     {
       "path": "extension/mv3/capture-policy.mjs",
@@ -356,8 +371,8 @@
     },
     {
       "path": "integration/NextGenBridgeV6.cs",
-      "bytes": 6525,
-      "sha256": "4de460635d63cb35e7785495f8283e2577ce3a6fcebd81eb4380fb8f8075bbb6"
+      "bytes": 6611,
+      "sha256": "d063ab84378cc9aafee99b4b7259cbca7a28262d002677b536d8752dc2c9d493"
     },
     {
       "path": "integration/Verify-Bridge-Compile.ps1",
