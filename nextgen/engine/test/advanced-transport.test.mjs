@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {buildCurlConfig,parseCurlFeatures,CurlTransferBackend} from '../lib/advanced-transport.mjs';
+import {buildCurlConfig,parseCurlFeatures,CurlTransferBackend,parsePacRoute,resolveWindowsProxy} from '../lib/advanced-transport.mjs';
 import {downloadFile} from '../lib/downloader.mjs';
 
 const locate=spawnSync(process.platform==='win32'?'where.exe':'which',[process.platform==='win32'?'curl.exe':'curl'],{encoding:'utf8'});
@@ -145,4 +145,41 @@ test('real NTLM proxy challenge generates Type 3 authentication response without
   assert.equal(Buffer.concat(chunks).toString(),'ntlm-local');
   assert.ok(type1>0&&type3>0);assert.equal(originRequests,1);
  }finally{backend.close();for(const socket of sockets)socket.destroy();target.closeAllConnections();await close(proxy);await close(target)}
+});
+
+test('PAC route parser accepts only the first supported explicit proxy, not silent DIRECT fallback',()=>{
+ assert.equal(parsePacRoute('PROXY proxy.example:8080; DIRECT'),'http://proxy.example:8080');
+ assert.equal(parsePacRoute('HTTPS proxy.example:8443'),'https://proxy.example:8443');
+ assert.equal(parsePacRoute('DIRECT'),null);
+ assert.throws(()=>parsePacRoute('SOCKS5 proxy.example:1080; DIRECT'),/UNSUPPORTED_ROUTE/);
+});
+test('Windows WinHTTP evaluates real PAC JavaScript and denies unauthorized DIRECT routes',{skip:process.platform!=='win32'||!curlPath,timeout:45000},async()=>{
+ let pacHits=0,proxyHits=0;
+ const proxy=http.createServer();
+ const sockets=new Set();
+ proxy.on('connection',socket=>{sockets.add(socket);socket.on('close',()=>sockets.delete(socket));socket.on('error',()=>{})});
+ proxy.on('connect',(req,socket)=>{
+  proxyHits++;socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+  socket.once('data',data=>{
+   assert.match(data.toString(),/^GET \/proxy HTTP\/1\.1/);
+   socket.end('HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nPAC');
+  });
+ });
+ await listen(proxy);
+ const pac=http.createServer((_req,res)=>{
+  pacHits++;
+  res.writeHead(200,{'content-type':'application/x-ns-proxy-autoconfig','cache-control':'no-store'});
+  res.end('function FindProxyForURL(url, host) { if (host == "direct.example") return "DIRECT"; return "PROXY 127.0.0.1:'+proxy.address().port+'"; }');
+ });
+ await listen(pac);
+ const pacUrl='http://127.0.0.1:'+pac.address().port+'/proxy.pac';
+ const backend=new CurlTransferBackend({mode:'enterprise',curlPath,pacUrl},{timeoutMs:10000});
+ try{
+  assert.equal(await resolveWindowsProxy('http://direct.example/file',{pacUrl,timeoutMs:10000}),null);
+  await assert.rejects(backend.request('http://direct.example/file'),/DIRECT_NOT_AUTHORIZED/);
+  const response=await backend.request('http://proxy.example/proxy');
+  const chunks=[];for await(const b of response.stream)chunks.push(b);
+  assert.equal(Buffer.concat(chunks).toString(),'PAC');
+  assert.ok(pacHits>=1);assert.equal(proxyHits,1);
+ }finally{backend.close();for(const socket of sockets)socket.destroy();pac.closeAllConnections();await close(proxy);await close(pac)}
 });
