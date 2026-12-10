@@ -87,3 +87,62 @@ test('HTTP3 unavailable is explicit, not disguised as HTTP1 or HTTP2', {skip:!cu
   else assert.ok((await backend.capability()).has('HTTP3'));
  }finally{backend.close()}
 });
+
+test('real NTLM proxy challenge generates Type 3 authentication response without sending it to origin', {skip:!curlPath,timeout:15000},async()=>{
+ const version=spawnSync(curlPath,['-q','--version'],{encoding:'utf8'}).stdout;
+ if(!parseCurlFeatures(version).has('NTLM'))return; // capability gate separately checks unsupported builds
+ // Synthetic challenge, not a production credential or domain. No password validation is claimed.
+ const target=http.createServer((req,res)=>{
+  assert.equal(req.headers['proxy-authorization'],undefined);
+  res.end('ntlm-local');
+ });
+ const proxy=http.createServer();
+ const sockets=new Set();
+ let type1=0,type3=0,originRequests=0;
+ target.on('request',()=>originRequests++);
+ const challenge=Buffer.alloc(48);
+ challenge.write('NTLMSSP\0',0,'ascii');challenge.writeUInt32LE(2,8);
+ challenge.writeUInt32LE(0x00088205,20); // Unicode, NTLM, extended session security, request target.
+ Buffer.from('0123456789abcdef','hex').copy(challenge,24);
+ proxy.on('connection',s=>{sockets.add(s);s.on('close',()=>sockets.delete(s));s.on('error',()=>{})});
+ proxy.on('connect',(req,socket,head)=>{
+  const auth=req.headers['proxy-authorization']||'';
+  let type=0;
+  if(auth.startsWith('NTLM ')){
+   const token=Buffer.from(auth.slice(5),'base64');
+   if(token.length>=12&&token.subarray(0,8).toString('ascii')==='NTLMSSP\0')type=token.readUInt32LE(8);
+  }
+  if(type===1){
+   type1++;
+   // Reattach HTTP parser to the CONNECT socket using a small raw follow-up reader.
+   socket.write('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: NTLM '+challenge.toString('base64')+'\r\nContent-Length: 0\r\nConnection: keep-alive\r\n\r\n');
+   let pending=head.toString('latin1');
+   const next=chunk=>{
+    pending+=chunk.toString('latin1');
+    if(!pending.includes('\r\n\r\n'))return;
+    socket.off('data',next);
+    const m=/^Proxy-Authorization:\s*NTLM\s+([A-Za-z0-9+/=]+)\r?$/im.exec(pending);
+    if(!m){socket.destroy();return;}
+    const token=Buffer.from(m[1],'base64');
+    if(token.length<12||token.readUInt32LE(8)!==3){socket.destroy();return;}
+    type3++;
+    const upstream=net.connect(target.address().port,'127.0.0.1');
+    sockets.add(upstream);upstream.on('close',()=>sockets.delete(upstream));
+    upstream.on('error',()=>socket.destroy());
+    upstream.once('connect',()=>{socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');socket.pipe(upstream);upstream.pipe(socket)});
+   };
+   socket.on('data',next);if(pending.includes('\r\n\r\n'))next(Buffer.alloc(0));return;
+  }
+  // Curl may send an unauthenticated CONNECT first. Reconnect for challenge.
+  socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: NTLM\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+ });
+ await listen(target);await listen(proxy);
+ const backend=new CurlTransferBackend({mode:'enterprise',curlPath,proxyUrl:'http://127.0.0.1:'+proxy.address().port,
+  proxyAuth:'ntlm',username:'DXTEST\\user',password:'fixture-only-password'},{timeoutMs:5000});
+ try{
+  const response=await backend.request('http://127.0.0.1:'+target.address().port+'/file');
+  const chunks=[];for await(const b of response.stream)chunks.push(b);
+  assert.equal(Buffer.concat(chunks).toString(),'ntlm-local');
+  assert.ok(type1>0&&type3>0);assert.equal(originRequests,1);
+ }finally{backend.close();for(const socket of sockets)socket.destroy();target.closeAllConnections();await close(proxy);await close(target)}
+});
