@@ -36,13 +36,13 @@
     },
     {
       "path": "benchmark/benchmark.test.mjs",
-      "bytes": 1407,
-      "sha256": "7d32459c56bca680982f433bad8dd51a29f537177232e8ab2e0ddb890366a356"
+      "bytes": 1957,
+      "sha256": "a5d0ce6abe114e69c6a86d738d73974fcb53fe6fb53494a79d7f119ceeb94f68"
     },
     {
       "path": "benchmark/measure.mjs",
-      "bytes": 4898,
-      "sha256": "7ae2fb90994018677efeb6ef289d8514ba9121a3dcc5543a9ebb6f65ad813408"
+      "bytes": 5690,
+      "sha256": "197c1b4174dc4ee839dcfa282636651cc259031e100eec92416cc615b09ea48f"
     },
     {
       "path": "docs/ACCEPTANCE-MATRIX.json",
@@ -111,8 +111,8 @@
     },
     {
       "path": "engine/lib/downloader.mjs",
-      "bytes": 24260,
-      "sha256": "92e50634fb54ef84b15a8573fc0b0bcebc9ae615bbca1b35d9d93711b526a33f"
+      "bytes": 25226,
+      "sha256": "e9c1ed6127ca1ae40fe96e07b29fc5dad002cce7bab968997b66a16da7f715c0"
     },
     {
       "path": "engine/lib/preflight.mjs",
@@ -191,8 +191,8 @@
     },
     {
       "path": "engine/test/recovery.test.mjs",
-      "bytes": 4786,
-      "sha256": "627051651612d4ac095ad4e3979bde060fbae09e837f52931ea988d9ec244ddb"
+      "bytes": 7165,
+      "sha256": "eb32bb9acf747ad4124e477c0b4030f762150bcbfa8425ba307c98d31b14d122"
     },
     {
       "path": "engine/test/socks5.test.mjs",
