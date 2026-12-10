@@ -103,14 +103,14 @@ test('auto dialog supports any HTTP file, excludes private and blocked sites, ne
  assert.equal(stub.windows[0].url,'chrome-extension://dx-test/download-dialog.html?id=1');
  assert.equal(stub.sent.length,0);assert.equal(stub.getCanceled(),0);
 });
-test('extension dialog must be the sender and clicking it explicitly hands off the original link',async()=>{
+test('extension dialog must be the sender and missing takeover host preserves the original',async()=>{
  const stub=stubChrome();
  await import(pathToFileURL(path.join(dir,'background.js')).href+'?dialogstart');
  stub.downloadItems.set(9,{id:9,url:'https://example.org/file'});
  async function request(sender){return new Promise(resolve=>{void stub.listeners.onMessage.trigger({type:'download-dialog-start',id:9},sender,resolve);});}
  assert.equal((await request({url:'https://example.org/'})).ok,false);
- assert.equal((await request({url:'chrome-extension://dx-test/download-dialog.html?id=9'})).ok,true);
- assert.equal(stub.sent.length,1);assert.equal(stub.sent[0].message.source,'download-dialog');
+ assert.equal((await request({url:'chrome-extension://dx-test/download-dialog.html?id=9'})).state,'browser-fallback');
+ assert.equal(stub.sent.length,0);assert.equal(stub.getCanceled(),0);
 });
 test('MIME discovery recognizes extensionless audio and excludes stream fragments, clears navigation',async()=>{
  const stub=stubChrome();
