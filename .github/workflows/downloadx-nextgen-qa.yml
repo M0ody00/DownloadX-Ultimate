@@ -52,6 +52,21 @@ jobs:
       - name: Run editable source regression tests
         working-directory: nextgen
         run: node --test
+      - name: Verify real generated HLS DASH and MP4 media pipeline
+        if: runner.os == 'Linux'
+        working-directory: nextgen
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          TOOL="$RUNNER_TEMP/dx-qa-yt-dlp"
+          curl --fail --location --silent --show-error --retry 3 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp' -o "$TOOL"
+          echo "72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d  $TOOL" | sha256sum --check
+          chmod 755 "$TOOL"
+          export DX_QA_YTDLP="$TOOL"
+          export DX_QA_FFMPEG="$(command -v ffmpeg)"
+          export DX_QA_FFPROBE="$(command -v ffprobe)"
+          node qa/real-media.e2e.mjs
       - name: Benchmark editable source with verified file hashes
         working-directory: nextgen
         run: node benchmark/bench-cli.mjs --bytes=8388608 --rounds=5 --workers=4
