@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const HOST = 'com.downloadx.host';
+  const SESSION_HOST = 'com.downloadx.session';
   const MIME = /^(video\/|audio\/|application\/(?:zip|pdf|octet-stream|x-7z-compressed|x-rar-compressed))/i;
   const EXT = /\.(?:zip|rar|7z|iso|exe|msi|apk|pdf|docx?|xlsx?|pptx?|mp4|mkv|mov|avi|webm|mp3|m4a|flac|m3u8|mpd)(?:[?#]|$)/i;
   const MEDIA = /\.(?:m3u8|mpd|mp4|webm|mkv|mov|ts|m4a|mp3|wav|flac)(?:[?#]|$)/i;
@@ -52,8 +53,20 @@
     if(!valid(url)||new URL(url).protocol!=='https:'||tab?.incognito||
        (tab?.cookieStoreId&&tab.cookieStoreId!=='firefox-default'))return;
     const opt=await settings();if(excluded(url,opt.excludedHosts))return;
-    await browser.downloads.download({url,saveAs:true,conflictAction:'uniquify'});
+    const id=await browser.downloads.download({url,saveAs:true,conflictAction:'uniquify'});
+    await reportCompletedSession(id);
   }
+  async function reportCompletedSession(id){
+    if(!Number.isInteger(id)||id<0||!browser.downloads.search||!browser.runtime.id)return;
+    const [item]=await browser.downloads.search({id});
+    if(!item||item.byExtensionId!==browser.runtime.id||item.incognito||item.state!=='complete'||item.exists===false||
+       !item.filename||!item.startTime||!Number.isSafeInteger(item.fileSize)||item.fileSize<0)return;
+    try{await browser.runtime.sendNativeMessage(SESSION_HOST,{schema:1,type:'browser-completed',browser:'firefox',
+      downloadId:id,bytes:item.fileSize,filename:item.filename,startTime:item.startTime});}catch{}
+  }
+  browser.downloads.onChanged?.addListener(delta=>{
+    if(delta.state?.current==='complete')return reportCompletedSession(delta.id).catch(()=>{});
+  });
   browser.contextMenus.onClicked.addListener((info,tab)=>{
     const url=info.linkUrl||info.srcUrl;
     if(info.menuItemId==='downloadx-session')return downloadWithSession(url,tab).catch(()=>console.warn('Browser session download unavailable.'));
