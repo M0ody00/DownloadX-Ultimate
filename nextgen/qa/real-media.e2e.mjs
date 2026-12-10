@@ -11,7 +11,9 @@ import {runNativeMedia} from '../integration/native-media.mjs';
 const exec=promisify(execFile);
 const sha=async f=>crypto.createHash('sha256').update(await fs.readFile(f)).digest('hex');
 const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'dx-real-media-')));
-let server;
+let server,diagnosticFile;
+// The only diagnostics emitted here belong to generated loopback fixtures, never user media.
+const shQuote=s=>"'"+s.replaceAll("'","'\"'\"'")+"'";
 try{
  const tools=path.join(root,'Tools','TakeoverHost'),media=path.join(root,'Fixture');
  await fs.mkdir(tools,{recursive:true});await fs.mkdir(media);await fs.writeFile(path.join(root,'portable.flag'),'');
@@ -19,6 +21,11 @@ try{
  for(const [key,source,name] of [['ytDlp',process.env.DX_QA_YTDLP,'yt-dlp'],['ffmpeg',process.env.DX_QA_FFMPEG,'ffmpeg'],['ffprobe',process.env.DX_QA_FFPROBE,'ffprobe']]){
   if(!source||!path.isAbsolute(source))throw Error('QA_TOOL_PATH_REQUIRED');
   const target=path.join(tools,name);await fs.copyFile(source,target);await fs.chmod(target,0o755);
+  if(key==='ytDlp'){
+   const original=target+'-upstream';await fs.rename(target,original);diagnosticFile=path.join(root,'fixture-tool-stderr.log');
+   const version=await exec(original,['--version'],{timeout:10000});console.log('MEDIA_TOOL_VERSION',version.stdout.trim());
+   await fs.writeFile(target,'#!/bin/sh\nexec '+shQuote(original)+' "$@" 2>>'+shQuote(diagnosticFile)+'\n',{mode:0o755});
+  }
   config[key]='Tools/TakeoverHost/'+name;config[key+'Sha256']=await sha(target);
  }
  await fs.writeFile(path.join(tools,'media-tools.json'),JSON.stringify(config));
@@ -50,11 +57,13 @@ try{
  const results=[];
  for(const [name,expectedHeight,kind] of [['master.m3u8',180,'HLS'],['manifest.mpd',360,'DASH'],['360.mp4',360,'MP4']]){
   const url=origin+'/'+name;
+  console.log('MEDIA_FIXTURE_STAGE',kind,'catalog');
   const catalog=await runNativeMedia(root,{action:'media-catalog',url,token:crypto.randomUUID()});
   if(kind==='HLS'){assert.ok(catalog.formats.some(f=>f.height===180));assert.ok(catalog.formats.some(f=>f.height===360));}
   const selected=catalog.formats.find(f=>f.height===expectedHeight&&f.kind!=='audio')??(kind==='MP4'?catalog.formats.find(f=>f.kind==='combined'||f.kind==='unknown'):null);
   assert.ok(selected,kind+' selected format unavailable '+JSON.stringify(catalog));
   const token=crypto.randomUUID();
+  console.log('MEDIA_FIXTURE_STAGE',kind,'download',selected.id,selected.kind);
   const result=await runNativeMedia(root,{action:'media-download',url,token,formatId:selected.id});
   const file=result.files.find(f=>/\.(mp4|mkv|webm)$/i.test(f.name));assert.ok(file,kind+' output missing');
   const output=path.join(root,'Downloads','Media',token,file.name);
@@ -65,6 +74,9 @@ try{
   results.push({kind,height:video.height,bytes:file.bytes,sha256Verified:true,audio:true});
  }
  console.log('REAL_MEDIA_PIPELINE_PASS',JSON.stringify({results,tools:'verified yt-dlp and ffmpeg; generated local fixtures'}));
+}catch(error){
+ if(diagnosticFile)console.error('MEDIA_FIXTURE_DIAGNOSTICS', (await fs.readFile(diagnosticFile,'utf8').catch(()=>'' )).slice(-12000));
+ throw error;
 }finally{
  if(server){server.closeAllConnections();await new Promise(r=>server.close(r));}
  await fs.rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:100});
