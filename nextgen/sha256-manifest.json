@@ -31,8 +31,8 @@
     },
     {
       "path": "benchmark/bench-cli.mjs",
-      "bytes": 569,
-      "sha256": "9d1289adb95891fe5f9648301e90b0b6631572cfb277c21ad599b4941c0fe7e7"
+      "bytes": 611,
+      "sha256": "1c2acbb4980cc8149507e673e9fce8fab3105985a2b80f3e8ab9bfb0be02ae81"
     },
     {
       "path": "benchmark/benchmark.test.mjs",
@@ -51,8 +51,8 @@
     },
     {
       "path": "benchmark/measure.mjs",
-      "bytes": 5690,
-      "sha256": "197c1b4174dc4ee839dcfa282636651cc259031e100eec92416cc615b09ea48f"
+      "bytes": 6294,
+      "sha256": "be01d9abb02cd07c52f90981f76423c9c41bda5ca2c50616d8eddebce2a0bb16"
     },
     {
       "path": "docs/ACCEPTANCE-MATRIX.json",
@@ -146,13 +146,13 @@
     },
     {
       "path": "engine/lib/downloader.mjs",
-      "bytes": 26910,
-      "sha256": "bb0a7b8de61525e91007f2fe62b6646657f1ac04e954a7c35003f7cc458750a4"
+      "bytes": 27892,
+      "sha256": "0ea75def6aa6922c4506e6d970907b5c5c218424b9a6fcea9ac0922387739835"
     },
     {
       "path": "engine/lib/dynamic-ranges.mjs",
-      "bytes": 1212,
-      "sha256": "bc3cbf24b6ceea25e44b4d2bf59470f87bd04cb6daf74b5a6f1e77b05dabaca5"
+      "bytes": 2356,
+      "sha256": "9326f9d099fd3e2291ac8124727cdab6d3c486069457cc7a57ca9d7a41290555"
     },
     {
       "path": "engine/lib/preflight.mjs",
@@ -201,8 +201,8 @@
     },
     {
       "path": "engine/test/dynamic-ranges.test.mjs",
-      "bytes": 2773,
-      "sha256": "f7b898e23c5cc9e01313808e6e31baff0fa3602a2a36f72d9fab24caba5f750f"
+      "bytes": 4503,
+      "sha256": "384d9196ed67eb13bd12966437bded46a3b28b8af4d4a152e43081e28f849ceb"
     },
     {
       "path": "engine/test/engine.test.mjs",
@@ -650,6 +650,11 @@
       "sha256": "9968a726e790d380998e9b2be201e6c0fd59eb36c0d98f0e200252f27a712eda"
     },
     {
+      "path": "qa/real-media.e2e.mjs",
+      "bytes": 5432,
+      "sha256": "e2428e33ee2fa33d22d51a4f99aa7bae3af154a6c62dbf446a52833c49b5ec21"
+    },
+    {
       "path": "scheduler/Manage-Windows-Startup.ps1",
       "bytes": 2839,
       "sha256": "f950392be66a8eb86e2ab32f7d814d205a5502c5d45a208e97576c3ebf09cbef"
@@ -786,8 +791,8 @@
     },
     {
       "path": "video/catalog.mjs",
-      "bytes": 1665,
-      "sha256": "cb0e9c293dbf67b3c28d71dfec93c02b23b44bf96b8185ea1a83b89a850a6d99"
+      "bytes": 1836,
+      "sha256": "6e5739c55243a27bd031ec0a0aa81067e15db795d526948743b8a22216b100ed"
     },
     {
       "path": "video/catalog.test.mjs",
@@ -806,8 +811,8 @@
     },
     {
       "path": "video/video-plan.mjs",
-      "bytes": 4530,
-      "sha256": "4d6ef6f01c2ebfefcf3409e44137caefd9798c3df99c59c393a5a746a79227c8"
+      "bytes": 4558,
+      "sha256": "6ae6c614a13caca7dfd2d6242a812617acf052ef7608ae791c37f590292e5a61"
     },
     {
       "path": "video/video-plan.test.mjs",
