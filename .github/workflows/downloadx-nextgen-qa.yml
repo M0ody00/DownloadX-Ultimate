@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'nextgen/**'
+      - .gitattributes
       - DownloadX-NextGen-v7-CloudQA-Ready.zip
       - .github/workflows/downloadx-nextgen-qa.yml
 
@@ -21,11 +22,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out private repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Install Node 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: Verify package SHA-256 and safely extract
         shell: pwsh
         run: |
@@ -52,15 +56,15 @@ jobs:
         working-directory: nextgen
         run: node benchmark/bench-cli.mjs --bytes=8388608 --rounds=5 --workers=4
       - name: Exercise forced termination and resume
-        working-directory: qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA
+        working-directory: nextgen
         run: node qa/crash-resume.e2e.mjs
       - name: Report feature acceptance gaps
-        working-directory: qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA
+        working-directory: nextgen
         run: node qa/readiness.mjs --json
       - name: Compile proposed C# bridge on Windows (isolated)
         if: runner.os == 'Windows'
         shell: pwsh
-        working-directory: qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA
+        working-directory: nextgen
         run: ./integration/Verify-Bridge-Compile.ps1
       - name: Inspect Windows QA host (read-only)
         if: runner.os == 'Windows'
