@@ -151,8 +151,8 @@
     },
     {
       "path": "engine/lib/dynamic-ranges.mjs",
-      "bytes": 2356,
-      "sha256": "9326f9d099fd3e2291ac8124727cdab6d3c486069457cc7a57ca9d7a41290555"
+      "bytes": 2534,
+      "sha256": "251d1a6625bc92cbff14bf94185b1842156bf02569b2ac9d660ce37530eacf0a"
     },
     {
       "path": "engine/lib/preflight.mjs",
@@ -202,7 +202,7 @@
     {
       "path": "engine/test/dynamic-ranges.test.mjs",
       "bytes": 5298,
-      "sha256": "4f806db8efaa404180b9dcfa84343f5dfb45b5656f968ff072c3378ae895c464"
+      "sha256": "c4df01bd55f225460eb93ed26d6ac139b6098738bde05041d7592db83eb4fc6f"
     },
     {
       "path": "engine/test/engine.test.mjs",
@@ -781,8 +781,8 @@
     },
     {
       "path": "site/verify-mirror.test.mjs",
-      "bytes": 3724,
-      "sha256": "1ede50897fe7c13527aae2a90efbf2262d4f015ab7a465ff55ac837a5861deb8"
+      "bytes": 3950,
+      "sha256": "71bdaf7218603722dded301f444f068ada9111c7006029d4bcb04169b7f64b43"
     },
     {
       "path": "video/advanced-video.test.mjs",
