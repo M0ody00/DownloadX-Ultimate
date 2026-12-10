@@ -54,7 +54,7 @@ export function planVideoCommand(input) {
   } else {
     if (playlist) args.push('--playlist-end', String(playlistEnd));
     args.push('--concurrent-fragments',String(fragments),'--retries','4','--fragment-retries','4');
-    args.push('-f', formatId===undefined?QUALITY[quality]:'b[format_id='+formatId+']/bv[format_id='+formatId+']+ba/ba[format_id='+formatId+']');
+    args.push('-f', formatId===undefined?QUALITY[quality]:'b[format_id='+formatId+']/bv[format_id='+formatId+']+ba/ba[format_id='+formatId+']/all[format_id='+formatId+']');
     if (quality === 'audio') args.push('-x', '--audio-format', input.audioFormat||'mp3');
     else args.push('--merge-output-format', input.container === 'mkv' ? 'mkv' : 'mp4');
     if (subtitles !== 'none') {
