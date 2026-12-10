@@ -31,6 +31,7 @@ export class AdaptiveTransferGate {
     this.onChange = onChange;
     this.reductions = 0;
     this.increases = 0;
+    this.waiters = new Set();
   }
   async acquire(signal) {
     while (true) {
@@ -40,25 +41,38 @@ export class AdaptiveTransferGate {
         this.active++;
         return;
       }
-      const wait = Math.min(100, Math.max(10, this.cooldownUntil - now));
       await new Promise((resolve, reject) => {
-        const timer = setTimeout(done, wait);
-        let handled = false;
-        function done() { if (handled) return; handled = true; signal?.removeEventListener('abort', abort); resolve(); }
-        function abort() { if (handled) return; handled = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); reject(new Error('Canceled')); }
-        if (signal) {
-          if (signal.aborted) abort();
-          else signal.addEventListener('abort', abort, { once: true });
-        }
+        let timer;
+        let settled = false;
+        const finish = error => {
+          if (settled) return;
+          settled = true;
+          if (timer !== undefined) clearTimeout(timer);
+          this.waiters.delete(wake);
+          signal?.removeEventListener('abort', abort);
+          if (error) reject(error); else resolve();
+        };
+        const wake = () => finish();
+        const abort = () => finish(new Error('Canceled'));
+        this.waiters.add(wake);
+        if (this.cooldownUntil > now) timer = setTimeout(wake, this.cooldownUntil - now);
+        if (signal?.aborted) abort();
+        else signal?.addEventListener('abort', abort, { once: true });
       });
     }
   }
-  release() { if (this.active < 1) throw new Error('Adaptive gate released without active request'); this.active--; }
+  wakeWaiters() { for (const wake of [...this.waiters]) wake(); }
+  release() {
+    if (this.active < 1) throw new Error('Adaptive gate released without active request');
+    this.active--;
+    this.wakeWaiters();
+  }
   success() {
     if (!this.enabled || this.limit >= this.max || this.clock() < this.cooldownUntil) return;
     this.successes++;
     if (this.successes >= this.limit * 2) {
       this.limit++; this.increases++; this.successes = 0;
+      this.wakeWaiters();
       this.onChange({ type: 'increase', workers: this.limit });
     }
   }
@@ -70,6 +84,7 @@ export class AdaptiveTransferGate {
     const cooldown = Math.max(100, Math.min(30_000, Number(ms) || 0));
     this.cooldownUntil = Math.max(this.cooldownUntil, this.clock() + cooldown);
     this.reductions++;
+    this.wakeWaiters();
     this.onChange({ type: 'backpressure', status: status ?? null, workers: this.limit, cooldownMs: cooldown, reduced: this.limit < before });
   }
 }
