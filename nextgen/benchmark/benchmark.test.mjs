@@ -23,3 +23,16 @@ test('local benchmark runs fixed and adaptive engine safely and checks both outp
   assert.ok(report.variants.adaptive.rounds[0].sha256Verified);
   assert.ok(report.protocols.every(x=>x==='HTTP/1.1'));
 });
+
+test('benchmark alternates variants and reports process resources with verified hashes', async () => {
+ const report=await localBenchmark({bytes:320*1024,rounds:2,concurrency:3});
+ assert.deepEqual(report.executionOrder,['fixed','adaptive','adaptive','fixed']);
+ for(const variant of Object.values(report.variants)){
+  assert.equal(variant.rounds.length,2);
+  for(const r of variant.rounds){
+   assert.ok(r.sha256Verified);
+   assert.ok(Number.isFinite(r.processCpuMs)&&r.processCpuMs>=0);
+   assert.ok(r.processRssBytesAfterTransfer>0);
+  }
+ }
+});
