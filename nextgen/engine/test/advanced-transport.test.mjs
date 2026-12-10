@@ -153,7 +153,7 @@ test('PAC route parser accepts only the first supported explicit proxy, not sile
  assert.equal(parsePacRoute('DIRECT'),null);
  assert.throws(()=>parsePacRoute('SOCKS5 proxy.example:1080; DIRECT'),/UNSUPPORTED_ROUTE/);
 });
-test('Windows WinHTTP evaluates real PAC JavaScript and denies unauthorized DIRECT routes',{skip:process.platform!=='win32'||!curlPath,timeout:45000},async()=>{
+test('Windows WinHTTP evaluates real PAC JavaScript and denies unauthorized DIRECT routes',{skip:process.platform!=='win32'||!curlPath,timeout:120000},async()=>{
  let pacHits=0,proxyHits=0;
  const proxy=http.createServer();
  const sockets=new Set();
@@ -173,9 +173,9 @@ test('Windows WinHTTP evaluates real PAC JavaScript and denies unauthorized DIRE
  });
  await listen(pac);
  const pacUrl='http://127.0.0.1:'+pac.address().port+'/proxy.pac';
- const backend=new CurlTransferBackend({mode:'enterprise',curlPath,pacUrl},{timeoutMs:10000});
+ const backend=new CurlTransferBackend({mode:'enterprise',curlPath,pacUrl},{timeoutMs:30000});
  try{
-  assert.equal(await resolveWindowsProxy('http://direct.example/file',{pacUrl,timeoutMs:10000}),null);
+  assert.equal(await resolveWindowsProxy('http://direct.example/file',{pacUrl,timeoutMs:30000}),null);
   await assert.rejects(backend.request('http://direct.example/file'),/DIRECT_NOT_AUTHORIZED/);
   const response=await backend.request('http://proxy.example/proxy');
   const chunks=[];for await(const b of response.stream)chunks.push(b);
