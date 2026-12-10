@@ -4,8 +4,8 @@ const HOST='com.downloadx.host';
 const defaults={ autoCapture:true,excludedHosts:[],language:'ar',showVideoButton:true };
 const guard=new RecentCaptureGuard({ ttlMs: 120000 });
 const videoRegex=/\.(?:m3u8|mpd|mp4|webm|mkv|mov|ts|m4a|mp3|wav|flac)(?:[?#]|$)/i;
-const titles={ar:{link:'تنزيل الرابط بواسطة DownloadX',media:'فتح الوسائط في DownloadX'},
-  en:{link:'Download link using DownloadX',media:'Open media in DownloadX'}};
+const titles={ar:{link:'تنزيل الرابط بواسطة DownloadX',media:'فتح الوسائط في DownloadX',session:'تنزيل بجلسة المتصفح (الحساب الحالي)'},
+  en:{link:'Download link using DownloadX',media:'Open media in DownloadX',session:'Download with signed-in browser session'}};
 const httpURL=u=>{try{const p=new URL(u);return ['http:','https:'].includes(p.protocol)&&!p.username&&!p.password;}catch{return false;}};
 
 const getSettings=async()=>({ ...defaults,...await chrome.storage.local.get(defaults) });
@@ -32,6 +32,7 @@ async function installMenus(){
   await chrome.contextMenus.removeAll();
   chrome.contextMenus.create({id:'downloadx-link',title:names.link,contexts:['link']});
   chrome.contextMenus.create({id:'downloadx-media',title:names.media,contexts:['video','audio']});
+  chrome.contextMenus.create({id:'downloadx-session',title:names.session,contexts:['link']});
 }
 
 chrome.runtime.onInstalled.addListener(()=>{installMenus().catch(()=>{});});
@@ -41,15 +42,26 @@ chrome.storage.onChanged.addListener((changes,area)=>{
   const names=titles[changes.language.newValue==='en'?'en':'ar'];
   chrome.contextMenus.update('downloadx-link',{title:names.link},()=>void chrome.runtime.lastError);
   chrome.contextMenus.update('downloadx-media',{title:names.media},()=>void chrome.runtime.lastError);
+  chrome.contextMenus.update('downloadx-session',{title:names.session},()=>void chrome.runtime.lastError);
 });
-chrome.contextMenus.onClicked.addListener(info=>{
+// Explicit user click only: browser retains its own session and its own file chooser.
+// Never read cookies, send them to the native host, or silently retry with another identity.
+async function downloadWithSession(url,tab){
+  if(!httpURL(url)||url.length>16000||new URL(url).protocol!=='https:'||tab?.incognito)return;
+  const host=new URL(url).hostname.toLowerCase(), settings=await getSettings();
+  if(settings.excludedHosts.some(x=>{const h=String(x).trim().toLowerCase();return h===host||(h.startsWith('.')&&host.endsWith(h));}))return;
+  await chrome.downloads.download({url,saveAs:true,conflictAction:'uniquify'});
+}
+chrome.contextMenus.onClicked.addListener((info,tab)=>{
   const url=info.linkUrl||info.srcUrl;
+  if(info.menuItemId==='downloadx-session')return downloadWithSession(url,tab).catch(()=>console.warn('Browser session download unavailable.'));
   transmit(url,info.menuItemId==='downloadx-media'?'video':'capture','context-menu').then(result=>{
     if(!result.ok)console.warn('DownloadX: download handoff unavailable. Browser download was not canceled.');
   });
 });
 chrome.downloads.onCreated.addListener(async item=>{
   try{
+    if(item.byExtensionId&&item.byExtensionId===chrome.runtime.id)return;
     const settings=await getSettings();
     const decision=captureDecision(item,settings);
     if(!decision.capture||!guard.shouldCapture(item.id))return;
