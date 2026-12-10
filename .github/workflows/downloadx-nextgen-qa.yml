@@ -58,6 +58,82 @@ jobs:
       - name: Exercise forced termination and resume
         working-directory: nextgen
         run: node qa/crash-resume.e2e.mjs
+      - name: Verify 1 GiB transfer under throttling, pause and resume
+        working-directory: nextgen
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs/promises';
+          import {createReadStream} from 'node:fs';
+          import http from 'node:http';
+          import os from 'node:os';
+          import path from 'node:path';
+          import crypto from 'node:crypto';
+          import assert from 'node:assert/strict';
+          import {setTimeout as sleep} from 'node:timers/promises';
+          import {Readable} from 'node:stream';
+          import {pipeline} from 'node:stream/promises';
+          import {downloadFile} from './engine/lib/downloader.mjs';
+          const MiB=1024*1024, bytes=1024*MiB, chunkBytes=8*MiB;
+          const template=Buffer.alloc(MiB,0x5a);
+          function block(index) {
+            const data=Buffer.from(template);
+            data.writeUInt32LE(index,0);
+            return data;
+          }
+          const hasher=crypto.createHash('sha256');
+          for(let i=0;i<bytes/MiB;i++)hasher.update(block(i));
+          const expected=hasher.digest('hex');
+          let retryInjected=false;
+          const server=http.createServer(async(req,res)=>{
+            const m=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range||'');
+            const a=m?Number(m[1]):0,b=m?Number(m[2]):bytes-1;
+            if(a<0||b<a||b>=bytes){res.writeHead(416);res.end();return;}
+            if(m&&a===0&&b>0&&!retryInjected){
+              retryInjected=true;res.writeHead(503,{'retry-after':'0'});res.end();return;
+            }
+            const h={'content-length':b-a+1,'etag':'"stress-1g-v1"','accept-ranges':'bytes'};
+            if(m)h['content-range']='bytes '+a+'-'+b+'/'+bytes;
+            res.writeHead(m?206:200,h);
+            if(req.method==='HEAD'){res.end();return;}
+            async function* body(){
+              for(let i=Math.floor(a/MiB);i<=Math.floor(b/MiB);i++){
+                if(res.destroyed)return;
+                await sleep(1);
+                yield block(i).subarray(Math.max(0,a-i*MiB),Math.min(MiB,b-i*MiB+1));
+              }
+            }
+            try{await pipeline(Readable.from(body()),res)}catch(error){if(!res.destroyed)res.destroy(error)}
+          });
+          const dir=await fs.mkdtemp(path.join(os.tmpdir(),'dx-1g-qa-'));
+          await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+          const out=path.join(dir,'large.bin');
+          const opts={url:'http://127.0.0.1:'+server.address().port+'/file',output:out,
+            concurrency:4,chunkBytes,retries:3,adaptiveConcurrency:true,expectedSha256:expected};
+          const controller=new AbortController();
+          try{
+            await assert.rejects(downloadFile({...opts,signal:controller.signal},e=>{
+              if(e.state==='progress')controller.abort();
+            }),/Canceled/);
+            const cp=JSON.parse(await fs.readFile(out+'.dxnext.json','utf8'));
+            const saved=cp.done.filter(Boolean).length;
+            assert.ok(saved>0&&saved<bytes/chunkBytes);
+            const result=await downloadFile(opts);
+            assert.equal(result.bytes,bytes);
+            assert.equal(result.resumed,true);
+            assert.equal(retryInjected,true);
+            const h=crypto.createHash('sha256');
+            for await(const b of createReadStream(out))h.update(b);
+            assert.equal(h.digest('hex'),expected);
+            console.log('LARGE_TRANSFER_1GIB_PASS',JSON.stringify({bytes,savedChunks:saved,
+              retryInjected,sha256Verified:true,controlledPacing:true,os:process.platform}));
+          }finally{
+            server.closeAllConnections();
+            await new Promise(resolve=>server.close(resolve));
+            await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:150});
+          }
+          JS
       - name: Report feature acceptance gaps
         working-directory: nextgen
         run: node qa/readiness.mjs --json
@@ -88,7 +164,9 @@ jobs:
             const h={'content-length':b-a+1,'etag':'"bridge-runtime"','accept-ranges':'bytes'};
             if(m)h['content-range']='bytes '+a+'-'+b+'/'+data.length;
             res.writeHead(m?206:200,h);
-            res.end(req.method==='HEAD'?undefined:data.subarray(a,b+1));
+            if(req.method==='HEAD'){res.end();return;}
+            if(m&&b>a){setTimeout(()=>{if(!res.destroyed)res.end(data.subarray(a,b+1));},300);return;}
+            res.end(data.subarray(a,b+1));
           });
           server.listen(0,'127.0.0.1',()=>{
             fs.writeFileSync(process.argv[2],JSON.stringify({port:server.address().port,hash:crypto.createHash('sha256').update(data).digest('hex')}));
@@ -115,6 +193,32 @@ jobs:
                   if(code!=0||progress==0||success!=1||!File.Exists(args[3]))return 12;
                 }
                 Console.WriteLine("BRIDGE_RUNTIME_PASS");
+                var pauseOutput=args[3]+".resume";
+                using(var paused=new ManualResetEvent(false))
+                using(var progressReady=new ManualResetEvent(false)) {
+                  int pauseCode=-999, canceled=0;
+                  using(var handle=NextGenBridgeV6.Launch(args[0],args[1],args[2],pauseOutput,1,0,
+                    e=>{if(e.State=="progress")progressReady.Set();
+                        if(e.State=="canceled")Interlocked.Increment(ref canceled);},
+                    c=>{pauseCode=c;paused.Set();})) {
+                    if(!progressReady.WaitOne(30000)){handle.Cancel();return 21;}
+                    handle.Pause();
+                    if(!paused.WaitOne(30000))return 22;
+                    Console.WriteLine("BRIDGE_PAUSE_RESULT code="+pauseCode+" canceled="+canceled);
+                    if(pauseCode!=130||canceled!=1||File.Exists(pauseOutput)||
+                       !File.Exists(pauseOutput+".dxnext.json"))return 23;
+                  }
+                }
+                using(var resumed=new ManualResetEvent(false)) {
+                  int resumeCode=-999, success=0;
+                  using(var handle=NextGenBridgeV6.Launch(args[0],args[1],args[2],pauseOutput,1,0,
+                    e=>{if(e.State=="success"&&e.Bytes==1048576)Interlocked.Increment(ref success);},
+                    c=>{resumeCode=c;resumed.Set();})) {
+                    if(!resumed.WaitOne(90000)){handle.Cancel();return 24;}
+                    if(resumeCode!=0||success!=1||!File.Exists(pauseOutput))return 25;
+                  }
+                }
+                Console.WriteLine("BRIDGE_PAUSE_RESUME_PASS");
                 return 0;
               }
             }
@@ -140,7 +244,9 @@ jobs:
             & $exe $root $node ('http://127.0.0.1:'+$info.port+'/file?test=authorized') $output
             if($LASTEXITCODE -ne 0){throw ('BRIDGE_RUNTIME_FAILED_'+$LASTEXITCODE)}
             if((Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant() -ne $info.hash){throw 'BRIDGE_RUNTIME_HASH_MISMATCH'}
+            if((Get-FileHash -LiteralPath ($output+'.resume') -Algorithm SHA256).Hash.ToLowerInvariant() -ne $info.hash){throw 'BRIDGE_RESUME_HASH_MISMATCH'}
             Write-Output 'BRIDGE_RUNTIME_SHA256_AND_UNICODE_PASS'
+            Write-Output 'BRIDGE_PAUSE_RESUME_SHA256_PASS'
           } finally {
             if(-not $server.HasExited){Stop-Process -Id $server.Id -ErrorAction SilentlyContinue}
           }
@@ -188,6 +294,9 @@ jobs:
   integration-package:
     name: Verified current source handoff
     needs: [offline-source-tests, browser-smoke]
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -211,6 +320,11 @@ jobs:
           out = pathlib.Path(os.environ['RUNNER_TEMP']) / 'downloadx-handoff'
           out.mkdir()
           archive = out / 'DownloadX-NextGen-v7-Current-QA.zip'
+          def add(z, name, data):
+              info = zipfile.ZipInfo(name, date_time=(2020,1,1,0,0,0))
+              info.compress_type = zipfile.ZIP_DEFLATED
+              info.external_attr = 0o100644 << 16
+              z.writestr(info,data)
           with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as z:
               for item in manifest['files']:
                   p = root / item['path']
@@ -219,19 +333,31 @@ jobs:
                   data = p.read_bytes()
                   if len(data) != item['bytes'] or hashlib.sha256(data).hexdigest() != item['sha256']:
                       raise SystemExit('PACKAGE_HASH_MISMATCH: '+item['path'])
-                  z.writestr('NextGen/'+item['path'],data)
-              z.writestr('NextGen/sha256-manifest.json',manifest_path.read_bytes())
+                  add(z,'NextGen/'+item['path'],data)
+              add(z,'NextGen/sha256-manifest.json',manifest_path.read_bytes())
           digest = hashlib.sha256(archive.read_bytes()).hexdigest()
           (out / 'SHA256SUMS.txt').write_text(digest+'  '+archive.name+'\n', encoding='ascii')
           print('VERIFIED_HANDOFF_SHA256='+digest)
           PY
-      - name: Publish verified integration candidate
-        uses: actions/upload-artifact@v6
-        with:
-          name: DownloadX-NextGen-current-integration
-          path: ${{ runner.temp }}/downloadx-handoff/
-          if-no-files-found: error
-          retention-days: 7
+      - name: Publish verified source as immutable-commit QA prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="nextgen-v7-qa-${GITHUB_SHA:0:12}"
+          folder="$RUNNER_TEMP/downloadx-handoff"
+          zip="DownloadX-NextGen-v7-Current-QA.zip"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            existing="$RUNNER_TEMP/verified-existing"
+            mkdir "$existing"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$zip" --pattern SHA256SUMS.txt --dir "$existing"
+            (cd "$existing" && sha256sum -c SHA256SUMS.txt)
+            cmp "$folder/SHA256SUMS.txt" "$existing/SHA256SUMS.txt"
+          else
+            gh release create "$tag" "$folder/$zip" "$folder/SHA256SUMS.txt" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "NextGen v7 verified source candidate ${GITHUB_SHA:0:12}" --notes "Manifest-verified source handoff for tested commit $GITHUB_SHA. Not an installer, not integrated into the installed Windows EXE, and not IDM parity certification. QA: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi
+          echo "Verified source prerelease: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
 
 # Passing hosted QA does NOT integrate the installed v0.9 EXE.
 # Real browser profiles, IDM comparison, and user-PC integration remain separate gates.
