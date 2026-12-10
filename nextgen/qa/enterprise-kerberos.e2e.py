@@ -15,14 +15,14 @@ import subprocess
 import tempfile
 import threading
 import time
-import gssapi
 import sys
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 DATA=b"downloadx-kerberos-fixture:"*4096
 REALM="DX.TEST"
 CLIENT="fixture-user@"+REALM
-SERVICE="HTTP/localhost@"+REALM
+PROXY_HOST="dx-proxy.localhost"
+SERVICE="HTTP/"+PROXY_HOST+"@"+REALM
 
 def cmd(args, env, input=None):
     return subprocess.run(args,env=env,input=input,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True,timeout=20)
@@ -114,9 +114,11 @@ with tempfile.TemporaryDirectory(prefix="dx-kerberos-") as tmp:
  dns_lookup_realm = false
  rdns = false
  dns_canonicalize_hostname = false
+ qualify_shortname = ""
  udp_preference_limit = 1
 [domain_realm]
- localhost = {REALM}
+ {PROXY_HOST} = {REALM}
+ .localhost = {REALM}
 [realms]
  {REALM} = {{
   kdc = 127.0.0.1:{port}
@@ -151,9 +153,11 @@ with tempfile.TemporaryDirectory(prefix="dx-kerberos-") as tmp:
         else:raise RuntimeError("Fixture Kerberos ticket unavailable")
         os.environ.update({k:env[k] for k in ("KRB5_CONFIG","KRB5_KDC_PROFILE","KRB5CCNAME","KRB5_KTNAME")})
         cmd(["/usr/bin/kvno",SERVICE],env)
+        # Import only after selecting the isolated realm and ticket cache.
+        import gssapi
         creds=gssapi.Credentials(name=gssapi.Name(SERVICE,name_type=gssapi.NameType.kerberos_principal),usage="accept",store={"keytab":str(d/"service.keytab")})
         # Verify service principal and ticket independently, before exercising curl.
-        initiator=gssapi.SecurityContext(name=gssapi.Name("HTTP@localhost",name_type=gssapi.NameType.hostbased_service),usage="initiate",mech=gssapi.OID.from_int_seq("1.3.6.1.5.5.2"))
+        initiator=gssapi.SecurityContext(name=gssapi.Name("HTTP@"+PROXY_HOST,name_type=gssapi.NameType.hostbased_service),usage="initiate",mech=gssapi.OID.from_int_seq("1.3.6.1.5.5.2"))
         acceptor=gssapi.SecurityContext(creds=creds,usage="accept")
         response=acceptor.step(initiator.step())
         if response:initiator.step(response)
@@ -162,7 +166,7 @@ with tempfile.TemporaryDirectory(prefix="dx-kerberos-") as tmp:
         origin=http.server.ThreadingHTTPServer(("127.0.0.1",0),Origin);origin.requests=0
         proxy=Threaded(("127.0.0.1",0),Proxy);proxy.creds=creds;proxy.origin=origin;proxy.authenticated=0;proxy.challenges=0
         for server in (origin,proxy):threading.Thread(target=server.serve_forever,daemon=True).start()
-        env.update(DX_PROXY="http://localhost:"+str(proxy.server_address[1]),
+        env.update(DX_PROXY="http://"+PROXY_HOST+":"+str(proxy.server_address[1]),
                    DX_ORIGIN="http://127.0.0.1:"+str(origin.server_port)+"/file",
                    DX_OUTPUT=str(d/"result.bin"),DX_HASH=hashlib.sha256(DATA).hexdigest())
         script="""import assert from 'node:assert/strict';
