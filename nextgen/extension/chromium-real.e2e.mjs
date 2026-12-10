@@ -140,9 +140,9 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
   // New Chromium headless builds vary in MV3 service worker lifecycle.
   // Presence of a chrome-extension target is a useful integration signal, not end-to-end capture proof.
   const extensionTarget=targets.filter(x=>(x.url||'').startsWith('chrome-extension://'));
-  const workerTarget=extensionTarget.find(x=>x.type==='service_worker'&&x.url.endsWith('/background.js'));
+  const extensionId=new URL(dialog.url).hostname;
+  const workerTarget=extensionTarget.find(x=>x.type==='service_worker'&&x.url==='chrome-extension://'+extensionId+'/background.js');
   if(!workerTarget)throw Error('DOWNLOADX_SERVICE_WORKER_MISSING');
-  const extensionId=new URL(workerTarget.url).hostname;
   if(process.platform==='linux'){
    const nativeWorker=path.join(staged,'integration','takeover-host.mjs');
    const launcher=path.join(nativeRoot,'launch-native');
