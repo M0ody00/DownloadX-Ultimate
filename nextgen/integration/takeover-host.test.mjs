@@ -34,15 +34,17 @@ test('real framed native takeover host downloads exact attachment, rejects chang
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  const children=[];
+ // Stage the launcher once. Windows locks running executable images, and concurrent
+ // native hosts intentionally share the same installed executable and runtime config.
+ let exe=null;
+ if(process.env.DX_TAKEOVER_LAUNCHER){
+  const folder=path.join(temp,'Tools','TakeoverHost');await fs.mkdir(folder,{recursive:true});
+  exe=path.join(folder,'DownloadX.TakeoverHost.exe');
+  await fs.copyFile(process.env.DX_TAKEOVER_LAUNCHER,exe);
+  await fs.writeFile(path.join(folder,'node-runtime.json'),JSON.stringify({node:process.execPath}));
+ }
  const launch=async()=>{
-  let child;
-  if(process.env.DX_TAKEOVER_LAUNCHER){
-   const folder=path.join(temp,'Tools','TakeoverHost');await fs.mkdir(folder,{recursive:true});
-   const exe=path.join(folder,'DownloadX.TakeoverHost.exe');
-   await fs.copyFile(process.env.DX_TAKEOVER_LAUNCHER,exe);
-   await fs.writeFile(path.join(folder,'node-runtime.json'),JSON.stringify({node:process.execPath}));
-   child=spawn(exe,[],{stdio:['pipe','pipe','pipe']});
-  }else child=spawn(process.execPath,[path.join(staged,'integration','takeover-host.mjs')],{stdio:['pipe','pipe','pipe']});
+  const child=exe?spawn(exe,[],{stdio:['pipe','pipe','pipe']}):spawn(process.execPath,[path.join(staged,'integration','takeover-host.mjs')],{stdio:['pipe','pipe','pipe']});
   children.push(child);return harness(child);
  };
  const base='http://127.0.0.1:'+server.address().port;
