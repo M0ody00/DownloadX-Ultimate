@@ -111,8 +111,8 @@
     },
     {
       "path": "engine/lib/advanced-transport.mjs",
-      "bytes": 13498,
-      "sha256": "2f6cd551e33f1ffdf1256e29c457a244638fad028b4f98da5964075895df520f"
+      "bytes": 14250,
+      "sha256": "859b524eee4f15d26e471ad18740933cdee2cd520b22757b5d65ed377881b1ac"
     },
     {
       "path": "engine/lib/bandwidth.mjs",
@@ -161,8 +161,8 @@
     },
     {
       "path": "engine/test/advanced-transport.test.mjs",
-      "bytes": 11641,
-      "sha256": "d272da66927930c37a80ce5cc05ad0e63a30f7cc335b9a11a07b6e6669e06f9c"
+      "bytes": 11642,
+      "sha256": "a7b1a22e47d4a2cb58ec083bfc5389077fa699949acaac757be779210cf5a0f1"
     },
     {
       "path": "engine/test/bandwidth.test.mjs",
@@ -476,8 +476,8 @@
     },
     {
       "path": "qa/enterprise-kerberos.e2e.py",
-      "bytes": 8190,
-      "sha256": "b8ad1074ed3e1577c57a4d882dc163e4362f7c34c5dfad7f471353b0d5e19537"
+      "bytes": 9235,
+      "sha256": "d8c2f4437f0e7fef7c8b5626403008fddf3fd01bb55ded7394eac6e1aceaeef1"
     },
     {
       "path": "qa/readiness.mjs",
