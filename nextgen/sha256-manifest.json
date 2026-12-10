@@ -101,8 +101,8 @@
     },
     {
       "path": "engine/lib/adaptive.mjs",
-      "bytes": 4485,
-      "sha256": "e57fcb1f78e6bedbcea586993970c03b5c974e3143c88b8301ad6b68532588e7"
+      "bytes": 4766,
+      "sha256": "586ac8117ce67fec819bf5a8bdc2a97c5f8107bb7bdb62301a3443e3fa14dd2c"
     },
     {
       "path": "engine/lib/bandwidth.mjs",
@@ -131,8 +131,8 @@
     },
     {
       "path": "engine/lib/transport.mjs",
-      "bytes": 8718,
-      "sha256": "b831ad3e6dd4cdea34ae19bec6e8015d0f87f0f7efe637763d5cacba440b11df"
+      "bytes": 8954,
+      "sha256": "b5c1c598092f9719043dce0ac6d0e7c93f62e91b38ff7cc7d8f549c6835161d4"
     },
     {
       "path": "engine/package.json",
@@ -146,8 +146,8 @@
     },
     {
       "path": "engine/test/adaptive.test.mjs",
-      "bytes": 6938,
-      "sha256": "6dd1267c95742fdef5269f638e83e54750e51b5d6235c9f44c2a0f4e76e64dee"
+      "bytes": 8699,
+      "sha256": "a43e855619f60f6e84db03629ebeac67f87d9a560c40e400226b8ab6f73514f4"
     },
     {
       "path": "engine/test/bandwidth.test.mjs",
