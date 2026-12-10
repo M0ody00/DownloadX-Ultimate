@@ -2,10 +2,14 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { TransferTransport, stripOriginCredentials } from './transport.mjs';
 import { AdaptiveTransferGate, TransferSpeedEstimator, autoChunkBytes, retryAfterMs } from './adaptive.mjs';
 
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const delay = async (ms, signal) => {
+  try { await sleep(ms, undefined, { signal }); }
+  catch (error) { if (signal?.aborted) throw new Error('Canceled'); throw error; }
+};
 const fingerprint = x => crypto.createHash('sha256').update(x).digest('hex');
 const text = x => Array.isArray(x) ? x[0] : String(x ?? '');
 const isRetryable = code => [408, 425, 429, 500, 502, 503, 504].includes(code);
@@ -16,17 +20,19 @@ const statusError = (code, headers = {}) => Object.assign(new Error(code === 401
   { status: code, retryable: isRetryable(code), retryAfterMs: retryAfterMs(headers['retry-after']) });
 
 async function atomicJson(file, obj) {
-  const temp = file + '.atomic-' + process.pid;
+  const temp = file + '.atomic-' + process.pid + '-' + crypto.randomUUID();
   let handle;
+  let owned = false;
   try {
     handle = await fsp.open(temp, 'wx', 0o600);
+    owned = true;
     await handle.writeFile(JSON.stringify(obj));
     await handle.sync();
     await handle.close(); handle = null;
     await fsp.rename(temp, file);
   } finally {
     if (handle) await handle.close();
-    await fsp.rm(temp, { force: true }).catch(() => {});
+    if (owned) await fsp.rm(temp, { force: true }).catch(() => {});
   }
 }
 
@@ -94,7 +100,7 @@ class SpeedLimiter {
     while (left > 0) {
       if (signal?.aborted) throw new Error('Canceled');
       const pause = Math.min(150, left);
-      await delay(pause);
+      await delay(pause, signal);
       left -= pause;
     }
   }
@@ -119,7 +125,7 @@ async function probe(transport, url, headers, signal, retries = 2) {
     if (isRetryable(rangeProbe.status) && attempt < Math.min(retries, 3)) {
       rangeProbe.stream.resume();
       const wait = Math.min(30_000, retryAfterMs(rangeProbe.headers['retry-after']) ?? 200 * 2 ** attempt);
-      await delay(wait);
+      await delay(wait, signal);
       continue;
     }
     break;
@@ -129,18 +135,25 @@ async function probe(transport, url, headers, signal, retries = 2) {
   if (rangeProbe.status === 401 || rangeProbe.status === 403) throw statusError(rangeProbe.status);
   if (rangeProbe.status === 206 && ![undefined, 'identity'].includes(text(rangeProbe.headers['content-encoding']) || undefined))
     throw new Error('UNEXPECTED_CONTENT_ENCODING: refusing compressed byte ranges');
-  if (![200, 206].includes(rangeProbe.status)) throw statusError(rangeProbe.status, rangeProbe.headers);
-  let size = null;
+  // A valid empty representation answers a byte-range probe with 416 bytes */0.
+  const empty = rangeProbe.status === 416 && /^bytes\s+\*\/0$/i.test(text(rangeProbe.headers['content-range']));
+  if (![200, 206].includes(rangeProbe.status) && !empty) throw statusError(rangeProbe.status, rangeProbe.headers);
+  let size = empty ? 0 : null;
   let supportsRanges = false;
   if (rangeProbe.status === 206) {
     const cr = /^bytes\s+0-0\/(\d+)$/.exec(text(rangeProbe.headers['content-range']));
     if (!cr) throw new Error('Invalid range probe Content-Range');
     size = Number(cr[1]);
-    supportsRanges = size > 0 && Number.isSafeInteger(size);
+    if (!Number.isSafeInteger(size) || size < 1) throw new Error('Invalid range probe size');
+    supportsRanges = true;
   }
-  if (!size && head?.status === 200) {
-    const n = Number(text(head.headers['content-length']));
-    if (n > 0 && Number.isSafeInteger(n)) size = n;
+  if (size === null && rangeProbe.status === 200) {
+    const length = text(rangeProbe.headers['content-length']);
+    if (/^\d+$/.test(length) && Number.isSafeInteger(Number(length))) size = Number(length);
+  }
+  if (size === null && head?.status === 200 && head.finalUrl === rangeProbe.finalUrl) {
+    const length = text(head.headers['content-length']);
+    if (/^\d+$/.test(length) && Number.isSafeInteger(Number(length))) size = Number(length);
   }
   const etag = text(rangeProbe.headers.etag || head?.headers?.etag) || null;
   const modified = text(rangeProbe.headers['last-modified'] || head?.headers?.['last-modified']) || null;
@@ -368,7 +381,7 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
                 if (combined.aborted || attempt === o.retries || err.message.startsWith('SOURCE_CHANGED') ||
                     err.message.startsWith('Invalid Content-Range') || err.status === 401 || err.status === 403 ||
                     err.status === 404 || err.status === 410 || err.status === 416) throw err;
-                if (!gate.enabled) await delay(Math.min(8000, err.retryAfterMs ?? 200 * 2 ** attempt));
+                if (!gate.enabled) await delay(Math.min(30_000, err.retryAfterMs ?? 200 * 2 ** attempt), combined);
               } finally {
                 if (lease) gate.release();
               }
@@ -424,11 +437,13 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
           if (combined.aborted || attempt === o.retries || err.message.startsWith('SOURCE_CHANGED') ||
               err.status === 401 || err.status === 403 || err.status === 404 || err.status === 410 ||
               err.message.includes('maximum allowed size')) throw err;
-          await delay(Math.min(30_000, err.retryAfterMs ?? 200 * 2 ** attempt));
+          await delay(Math.min(30_000, err.retryAfterMs ?? 200 * 2 ** attempt), combined);
         }
       }
     }
+    if (combined.aborted) throw new Error('Canceled');
     await file.close(); file = null;
+    if (combined.aborted) throw new Error('Canceled');
     await completeFile(part, o.output, manifestFile, o.expectedSha256);
     emit('completed', { output: o.output, seconds: (Date.now() - started) / 1000 });
     return { output: o.output, bytes: savedBytes, protocol: source.protocol, resumed: existingManifest };
