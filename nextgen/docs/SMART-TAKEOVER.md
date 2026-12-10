@@ -1,0 +1,12 @@
+# Smart Download Takeover (Chromium)
+ 
+Chrome, Brave and Edge show Download File Info automatically. Verified automatic takeover defaults on; the extension toolbar has a toggle, and Continue in browser aborts the native operation and resumes the original. The overlay for audio/video is unchanged.
+ 
+- Only a real observed GET attachment with positive known size, a strong ETag, a matching MIME type, and Chrome's safe danger status is eligible. A repeated ambiguous URL, weak/absent validator, POST, private context, protected resource or unknown source stays in the browser. Never read cookies or credentials, repeat POST, or suppress browser security warnings.
+- Native messaging uses a separate com.downloadx.takeover host. The host preflights a direct response and proves the same identity. Before pausing, the extension saves a recovery lease bound to the original browser download ID/start time. After pausing, the host runs the existing NextGen engine. Each successful response is checked for exact URL, strong ETag, expected size, MIME and identity encoding. No silent session downgrade.
+- Browser cancellation occurs only after verified complete native file and SHA256 receipt. The distinct canonical project path Downloads/Takeover/<token>/<filename> is never a browser temporary target. Windows Internet zone marking is required. A timeout, host disconnect, mismatch or cancellation resumes the original; a watchdog recovers stale pauses. Files are never auto-opened or deleted. Rare interrupted commit cases can leave a completed native file and resumed browser copy, deliberately favoring data preservation.
+- Register-TakeoverHost.ps1 previews by default. Register explicitly with -Register and the actual installed Chrome/Brave/Edge extension ID; use a trusted absolute Node 22+ executable. Existing native hosts are not replaced.
+- TakeoverHost receipts are local metadata in State/TakeoverReceipts. WinForms integration, destination preference and actual laptop browser registration are pending. Other authenticated downloads remain browser-managed, including the existing signed-in browser session and completion-history route. Firefox uses the previous safe browser-managed flow.
+ 
+## QA
+Coordinator unit tests, actual binary native framing, exact file hash and changed-source refusal, Windows compiled launcher test, and isolated real Chrome takeover fixture. No production browser profile is modified by the cloud tests. These checks are not an assertion of universal IDM parity.
