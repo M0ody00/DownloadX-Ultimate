@@ -45,10 +45,28 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
  await fs.mkdir(downloads,{recursive:true});
  const filename='DownloadX-real-browser-QA.zip';
  const content=crypto.randomBytes(512*1024);
+ const takeoverContent=Buffer.alloc(2*1024*1024,0x58),takeoverName='DownloadX-takeover-QA.txt';
+ const nativeRoot=path.join(temp,'native-project'),staged=path.join(nativeRoot,'Source','NextGen');
+ await fs.mkdir(path.join(staged,'integration'),{recursive:true});
+ await fs.cp(path.join(extensionDirectory,'..','..','engine'),path.join(staged,'engine'),{recursive:true});
+ await fs.copyFile(path.join(extensionDirectory,'..','..','integration','takeover-host.mjs'),path.join(staged,'integration','takeover-host.mjs'));
+ await fs.writeFile(path.join(nativeRoot,'portable.flag'),'');
+ const config=path.join(temp,'config');await fs.mkdir(config,{recursive:true});
  const server=http.createServer((req,res)=>{
   if(req.url==='/'){
    res.writeHead(200,{'content-type':'text/html'});
    res.end('<html><body><video id="video" controls preload="none" src="/sample.mp4" style="display:block;width:480px;height:270px"></video><a id="download" download="'+filename+'" href="/'+filename+'">Download</a></body></html>');return;
+  }
+  if(req.url==='/'+takeoverName){
+   const range=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range||'');
+   const start=range?Number(range[1]):0,end=range?Number(range[2]):takeoverContent.length-1;
+   const headers={'content-type':'text/plain','content-length':end-start+1,etag:'"dx-takeover-browser-fixture"','accept-ranges':'bytes','content-disposition':'attachment; filename="'+takeoverName+'"'};
+   if(range)headers['content-range']='bytes '+start+'-'+end+'/'+takeoverContent.length;
+   res.writeHead(range?206:200,headers);
+   if(req.method==='HEAD'){res.end();return;}
+   if(range){res.end(takeoverContent.subarray(start,end+1));return;}
+   let cursor=start;const paced=setInterval(()=>{if(res.destroyed||cursor>end){clearInterval(paced);if(!res.destroyed)res.end();return;}const stop=Math.min(cursor+16384,end+1);res.write(takeoverContent.subarray(cursor,stop));cursor=stop;},50);
+   res.on('close',()=>clearInterval(paced));return;
   }
   if(req.url==='/' + filename){res.writeHead(200,{'content-type':'application/zip','content-length':content.length});res.end(content);return;}
   res.writeHead(404);res.end();
@@ -62,7 +80,7 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
    '--no-first-run','--no-default-browser-check',`--user-data-dir=${profile}`,
    '--remote-debugging-port=0',`--disable-extensions-except=${extensionDirectory}`,
    `--load-extension=${extensionDirectory}`,'about:blank'
-  ],{stdio:'ignore'});
+  ],{stdio:'ignore',env:{...process.env,HOME:temp,XDG_CONFIG_HOME:config,CHROME_CONFIG_HOME:config}});
   const active=path.join(profile,'DevToolsActivePort');let raw;
   for(let tries=0;tries<80;tries++){
    if(proc.exitCode!==null)throw new Error('CHROMIUM_EXITED_EARLY');
@@ -122,10 +140,40 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
   // New Chromium headless builds vary in MV3 service worker lifecycle.
   // Presence of a chrome-extension target is a useful integration signal, not end-to-end capture proof.
   const extensionTarget=targets.filter(x=>(x.url||'').startsWith('chrome-extension://'));
-  return {passed:5,downloadPreserved:true,autoVideoButton:true,dynamicAudioButton:true,downloadFileInfoDialog:true,bytes:disk.length,
+  const workerTarget=extensionTarget.find(x=>x.type==='service_worker'&&x.url.endsWith('/background.js'));
+  if(!workerTarget)throw Error('DOWNLOADX_SERVICE_WORKER_MISSING');
+  const extensionId=new URL(workerTarget.url).hostname;
+  if(process.platform==='linux'){
+   const nativeWorker=path.join(staged,'integration','takeover-host.mjs');
+   const launcher=path.join(nativeRoot,'launch-native');
+   const quote=v=>"'"+v.replace(/'/g,"'\\''")+"'";
+   await fs.writeFile(launcher,'#!/bin/sh\nexec '+quote(process.execPath)+' '+quote(nativeWorker)+'\n',{mode:0o700});
+   const manifest={name:'com.downloadx.takeover',description:'DownloadX isolated QA',path:launcher,type:'stdio',allowed_origins:['chrome-extension://'+extensionId+'/']};
+   for(const browser of ['google-chrome-for-testing','google-chrome','chromium']){
+    const dir=path.join(config,browser,'NativeMessagingHosts');await fs.mkdir(dir,{recursive:true});await fs.writeFile(path.join(dir,'com.downloadx.takeover.json'),JSON.stringify(manifest));
+   }
+   const attach=await cdp.send('Target.attachToTarget',{targetId:workerTarget.targetId,flatten:true});
+   const workerSession=attach.sessionId;
+   const probe=await cdp.send('Runtime.evaluate',{expression:'chrome.runtime.getManifest().name',returnByValue:true},workerSession);
+   if(!String(probe.result?.value).includes('DownloadX'))throw Error('WRONG_EXTENSION_WORKER');
+   await cdp.send('Runtime.evaluate',{expression:`(()=>{const a=document.createElement('a');a.download=${JSON.stringify(takeoverName)};a.href=${JSON.stringify('/'+takeoverName)};document.body.append(a);a.click();})()`,returnByValue:true},session);
+   let completed=null,observed=null;
+   for(let tries=0;tries<180;tries++){
+    const r=await cdp.send('Runtime.evaluate',{expression:`(async()=>{const items=await chrome.downloads.search({});const item=items.find(i=>i.url.endsWith(${JSON.stringify('/'+takeoverName)}));if(!item)return null;const key='takeover_status_'+item.id;return {item:{id:item.id,state:item.state,paused:item.paused,danger:item.danger,totalBytes:item.totalBytes},record:(await chrome.storage.session.get(key))[key]||null};})()`,awaitPromise:true,returnByValue:true},workerSession);
+    observed=r.result?.value||null;if(observed?.record?.state==='complete'){completed=observed;break;}
+    if(observed?.record?.state==='browser-fallback'&&observed.item.state==='complete')break;
+    await delay(200);
+   }
+   if(!completed)throw Error('REAL_NATIVE_TAKEOVER_NOT_CONFIRMED '+JSON.stringify(observed));
+   if(completed.item.state!=='interrupted'||completed.item.paused)throw Error('BROWSER_ORIGINAL_NOT_CANCELLED_AFTER_VERIFIED_COMPLETION');
+   const nativeBytes=await fs.readFile(completed.record.filename);
+   if(!nativeBytes.equals(takeoverContent)||completed.record.sha256!==crypto.createHash('sha256').update(takeoverContent).digest('hex'))throw Error('NATIVE_TAKEOVER_FILE_INTEGRITY');
+   if(fsSync.existsSync(path.join(downloads,takeoverName)))throw Error('DUPLICATE_BROWSER_FILE');
+  }
+  return {passed:process.platform==='linux'?6:5,downloadPreserved:true,autoVideoButton:true,dynamicAudioButton:true,downloadFileInfoDialog:true,nativeTakeoverVerified:process.platform==='linux',bytes:disk.length,
    extensionTargets:extensionTarget.map(x=>x.type),
    chromiumBinary:chromium,profilesIsolated:true,
-   note:'Real Chrome tested automatic video/audio overlay and file-info popup; original browser download preserved. No Windows user profile or native handoff tested.'};
+   note:'Real Chrome tested automatic video/audio overlay and file-info popup; original browser download preserved. Native takeover is verified only in the isolated Linux Chrome profile; Windows user profile still requires integration.'};
  }finally{
   cdp?.close();
   if(proc&&!proc.killed)proc.kill('SIGTERM');
