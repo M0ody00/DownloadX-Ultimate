@@ -28,7 +28,7 @@ export function matchIdentity(item,observations,now=Date.now()){
 export class TakeoverCoordinator {
  constructor(api,{readyTimeoutMs=12000,progressTimeoutMs=90000}={}){
   this.api=api;this.readyTimeoutMs=readyTimeoutMs;this.progressTimeoutMs=progressTimeoutMs;
-  this.active=new Map();this.observed=[];this.busy=new Set();this.optedOut=new Set();
+  this.active=new Map();this.observed=[];this.busy=new Set();this.optedOut=new Set();this.waiting=new Set();
  }
  observe(event){const now=Date.now(),v=observedIdentity(event,now);this.observed=this.observed.filter(x=>now-x.at<TTL).slice(-199);if(v)this.observed.push(v);}
  async publish(id,state,extra={}){
@@ -47,7 +47,7 @@ export class TakeoverCoordinator {
    if(await this.resume(record.id,record.startTime)){await this.api.storage.local.remove(key);await this.publish(record.id,'browser-fallback');}
   }
  }
- async start(id,{manual=false}={}){
+ async start(id,{manual=false,waitForIdentity=false}={}){
   if(manual)this.optedOut.delete(id);
   if(this.optedOut.has(id))return {ok:false,state:'browser-fallback'};
   if(this.active.has(id)||this.busy.has(id))return {ok:true,state:'pending'};
@@ -56,16 +56,28 @@ export class TakeoverCoordinator {
    const item=await this.lookup(id);
    if(item?.state==='complete'){await this.publish(id,'browser-complete');return {ok:true,state:'browser-complete'};}
    if(this.optedOut.has(id))return {ok:false,state:'browser-fallback'};
-   const identity=matchIdentity(item,this.observed);
-   if(!identity||!this.api.runtime.connectNative){await this.publish(id,'browser-fallback');return {ok:false,state:'browser-fallback'};}
+   let identity=matchIdentity(item,this.observed);
+   // Chrome can emit onCreated before its MIME, length, filename and danger verdict settle.
+   // Bounded retry never pauses the browser while metadata is incomplete.
+   let current=item;
+   if(waitForIdentity&&!identity&&current?.state==='in_progress'&&!current.paused&&!current.incognito){
+    for(let i=0;i<25&&!identity;i++){
+     if(this.optedOut.has(id))return {ok:false,state:'browser-fallback'};
+     await new Promise(r=>setTimeout(r,120));current=await this.lookup(id);
+     if(current?.state!=='in_progress'||current.paused)break;
+     identity=matchIdentity(current,this.observed);
+    }
+   }
+   if(current?.state==='complete'){await this.publish(id,'browser-complete');return {ok:true,state:'browser-complete'};}
+   if(!identity||!this.api.runtime.connectNative){await this.publish(id,'browser-fallback',{reason:!identity?'identity-unavailable':'host-unavailable'});return {ok:false,state:'browser-fallback'};}
    const token=crypto.randomUUID();
    let port;
    try{port=this.api.runtime.connectNative(TAKEOVER_HOST);}catch{await this.publish(id,'browser-fallback');return {ok:false,state:'browser-fallback'};}
-   const record={id,token,identity,startTime:item.startTime,port,phase:'checking',timer:null,chain:Promise.resolve(),stopRequested:false};
+   const record={id,token,identity,startTime:current.startTime,port,phase:'checking',timer:null,chain:Promise.resolve(),stopRequested:false};
    this.active.set(id,record);
    const enqueue=fn=>{record.chain=record.chain.then(fn).catch(()=>this.fail(record));return record.chain;};
    port.onMessage.addListener(msg=>enqueue(()=>this.message(record,msg)));
-   port.onDisconnect.addListener(()=>{void this.api.runtime.lastError;return enqueue(()=>this.fail(record));});
+   port.onDisconnect.addListener(()=>{void this.api.runtime.lastError;return enqueue(()=>this.fail(record,'host-disconnected'));});
    this.arm(record,this.readyTimeoutMs);
    await this.publish(id,'checking');
    try{port.postMessage({schema:1,action:'prepare',token,url:identity.url,filename:identity.filename,bytes:identity.bytes,etag:identity.etag,mime:identity.mime});}
@@ -107,7 +119,7 @@ export class TakeoverCoordinator {
    await this.publish(r.id,'complete',{bytes:m.bytes,totalBytes:m.bytes,filename:m.filename,sha256:m.sha256});
    await this.finish(r,true);return;
   }
-  if(m.state==='error')return this.fail(r);
+  if(m.state==='error')return this.fail(r,typeof m.code==='string'&&/^[A-Z_0-9]{1,80}$/.test(m.code)?m.code:'host-error');
   return this.fail(r);
  }
  async finish(r,cleared){
@@ -115,13 +127,13 @@ export class TakeoverCoordinator {
   try{r.port.disconnect()}catch{}
   if(cleared)await this.api.storage.local.remove('takeover_lease_'+r.id).catch(()=>{});
  }
- async fail(r){
+ async fail(r,reason='transfer-rejected'){
   if(this.active.get(r.id)!==r)return;
   clearTimeout(r.timer);
   try{r.port.postMessage({schema:1,action:'abort',token:r.token})}catch{}
   const wasPaused=['pausing','transferring'].includes(r.phase);
   const recovered=!wasPaused||await this.resume(r.id,r.startTime);
-  await this.publish(r.id,recovered?'browser-fallback':'resume-needed');
+  await this.publish(r.id,recovered?'browser-fallback':'resume-needed',{reason});
   await this.finish(r,recovered);
  }
  async stop(id){
