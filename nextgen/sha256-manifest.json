@@ -141,8 +141,8 @@
     },
     {
       "path": "engine/stdio-worker.mjs",
-      "bytes": 3226,
-      "sha256": "45be90d6fe6c60d80d96a7fe7b7a60e51c82e0a9a933d527b258f02a33c8276f"
+      "bytes": 3372,
+      "sha256": "bbf01c1965a61f2afcb092e2f3f9a45dbb631db5867c4146b879dffe3babc9d2"
     },
     {
       "path": "engine/test/adaptive.test.mjs",
@@ -201,8 +201,8 @@
     },
     {
       "path": "engine/test/stdio-worker.test.mjs",
-      "bytes": 2990,
-      "sha256": "cc79fe269c7f54473465357e827fb2d3001b523adde2acd273c6071e266080b0"
+      "bytes": 4012,
+      "sha256": "f30205d6a7207651be9ee5e4a412cb6343b19608ebdc725ad4717ee23cfef003"
     },
     {
       "path": "engine/worker.config.example.json",
