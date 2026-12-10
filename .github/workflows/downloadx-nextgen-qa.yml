@@ -66,6 +66,81 @@ jobs:
         shell: pwsh
         working-directory: nextgen
         run: ./integration/Verify-Bridge-Compile.ps1
+      - name: Exercise real C# bridge to Node worker on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP ('dx-bridge-runtime-' + [Guid]::NewGuid().ToString('N'))
+          $source = Join-Path $root 'Source'
+          New-Item -ItemType Directory -Path $source -Force | Out-Null
+          Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'nextgen') -Destination (Join-Path $source 'NextGen') -Recurse
+          $fixture = Join-Path $root 'fixture.cjs'
+          @'
+          const http = require('node:http');
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const data = Buffer.alloc(1048576, 0x5a);
+          const server = http.createServer((req,res)=>{
+            const m=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range||'');
+            const a=m?Number(m[1]):0,b=m?Number(m[2]):data.length-1;
+            if(a<0||b<a||b>=data.length){res.writeHead(416);res.end();return;}
+            const h={'content-length':b-a+1,'etag':'"bridge-runtime"','accept-ranges':'bytes'};
+            if(m)h['content-range']='bytes '+a+'-'+b+'/'+data.length;
+            res.writeHead(m?206:200,h);
+            res.end(req.method==='HEAD'?undefined:data.subarray(a,b+1));
+          });
+          server.listen(0,'127.0.0.1',()=>{
+            fs.writeFileSync(process.argv[2],JSON.stringify({port:server.address().port,hash:crypto.createHash('sha256').update(data).digest('hex')}));
+          });
+          '@ | Set-Content -LiteralPath $fixture -Encoding utf8
+          $harness = Join-Path $root 'Harness.cs'
+          @'
+          using System;
+          using System.IO;
+          using System.Threading;
+          using DownloadXDesktop;
+          class Harness {
+            static int Main(string[] args) {
+              using(var completed=new ManualResetEvent(false)) {
+                int code=-999, progress=0, success=0;
+                using(var handle=NextGenBridgeV6.Launch(args[0],args[1],args[2],args[3],4,0,
+                  e=>{if(e.State=="progress")Interlocked.Increment(ref progress);
+                      if(e.State=="success" && e.Bytes==1048576)Interlocked.Increment(ref success);},
+                  c=>{code=c;completed.Set();})) {
+                  if(!completed.WaitOne(90000)){handle.Cancel();return 11;}
+                  if(code!=0||progress==0||success!=1||!File.Exists(args[3]))return 12;
+                }
+                Console.WriteLine("BRIDGE_RUNTIME_PASS");
+                return 0;
+              }
+            }
+          }
+          '@ | Set-Content -LiteralPath $harness -Encoding utf8
+          $exe = Join-Path $root 'Harness.exe'
+          $bridge = Join-Path $source 'NextGen\integration\NextGenBridgeV6.cs'
+          $compiler = 'C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe'
+          & $compiler /nologo /target:exe '/reference:System.Web.Extensions.dll' ('/out:'+$exe) $bridge $harness
+          if($LASTEXITCODE -ne 0){throw 'BRIDGE_RUNTIME_COMPILE_FAILED'}
+          $node = (Get-Command node.exe -ErrorAction Stop).Source
+          $meta = Join-Path $root 'fixture.json'
+          $server = Start-Process -FilePath $node -ArgumentList @(('"' + $fixture + '"'),('"' + $meta + '"')) -PassThru -WindowStyle Hidden
+          try {
+            $info = $null
+            for($i=0;$i -lt 100;$i++){
+              if($server.HasExited){throw 'FIXTURE_EXITED'}
+              if(Test-Path -LiteralPath $meta){try{$info=Get-Content -LiteralPath $meta -Raw | ConvertFrom-Json;break}catch{}}
+              Start-Sleep -Milliseconds 100
+            }
+            if(-not $info){throw 'FIXTURE_NOT_READY'}
+            $output = Join-Path $root (([char]0x062A).ToString()+([char]0x062D).ToString()+'-bridge.bin')
+            & $exe $root $node ('http://127.0.0.1:'+$info.port+'/file?test=authorized') $output
+            if($LASTEXITCODE -ne 0){throw ('BRIDGE_RUNTIME_FAILED_'+$LASTEXITCODE)}
+            if((Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant() -ne $info.hash){throw 'BRIDGE_RUNTIME_HASH_MISMATCH'}
+            Write-Output 'BRIDGE_RUNTIME_SHA256_AND_UNICODE_PASS'
+          } finally {
+            if(-not $server.HasExited){Stop-Process -Id $server.Id -ErrorAction SilentlyContinue}
+          }
       - name: Inspect Windows QA host (read-only)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -105,6 +180,55 @@ jobs:
           set -euo pipefail
           node extension/chromium-real.e2e.mjs | tee "$RUNNER_TEMP/downloadx-browser-smoke.log"
           node -e 'const s=require("node:fs").readFileSync(process.argv[1],"utf8");const line=s.split("\n").find(x=>x.startsWith("CHROMIUM_REAL_BROWSER_PASS "));if(!line)throw Error("BROWSER_SMOKE_RESULT_MISSING");const r=JSON.parse(line.slice("CHROMIUM_REAL_BROWSER_PASS ".length));if(!r.downloadPreserved||!r.profilesIsolated||!r.extensionTargets.length)throw Error("BROWSER_EXTENSION_NOT_VERIFIED");' "$RUNNER_TEMP/downloadx-browser-smoke.log"
+
+
+  integration-package:
+    name: Verified current source handoff
+    needs: [offline-source-tests, browser-smoke]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out tested source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Generate exact manifest-verified integration archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, zipfile, os
+          root = pathlib.Path('nextgen')
+          manifest_path = root / 'sha256-manifest.json'
+          manifest = json.loads(manifest_path.read_bytes())
+          listed = {item['path'] for item in manifest['files']}
+          actual = {p.relative_to(root).as_posix() for p in root.rglob('*') if p.is_file() and p != manifest_path}
+          if listed != actual or len(listed) != len(manifest['files']):
+              raise SystemExit('PACKAGE_FILE_SET_MISMATCH')
+          out = pathlib.Path(os.environ['RUNNER_TEMP']) / 'downloadx-handoff'
+          out.mkdir()
+          archive = out / 'DownloadX-NextGen-v7-Current-QA.zip'
+          with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED) as z:
+              for item in manifest['files']:
+                  p = root / item['path']
+                  if p.is_symlink() or not p.resolve().is_relative_to(root.resolve()):
+                      raise SystemExit('PACKAGE_UNSAFE_PATH')
+                  data = p.read_bytes()
+                  if len(data) != item['bytes'] or hashlib.sha256(data).hexdigest() != item['sha256']:
+                      raise SystemExit('PACKAGE_HASH_MISMATCH: '+item['path'])
+                  z.writestr('NextGen/'+item['path'],data)
+              z.writestr('NextGen/sha256-manifest.json',manifest_path.read_bytes())
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          (out / 'SHA256SUMS.txt').write_text(digest+'  '+archive.name+'\n', encoding='ascii')
+          print('VERIFIED_HANDOFF_SHA256='+digest)
+          PY
+      - name: Publish verified integration candidate
+        uses: actions/upload-artifact@v6
+        with:
+          name: DownloadX-NextGen-current-integration
+          path: ${{ runner.temp }}/downloadx-handoff/
+          if-no-files-found: error
+          retention-days: 7
 
 # Passing hosted QA does NOT integrate the installed v0.9 EXE.
 # Real browser profiles, IDM comparison, and user-PC integration remain separate gates.
