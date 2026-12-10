@@ -216,7 +216,7 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
   const urlHash = fingerprint(o.url);
   const ownTransport = !o.transport;
   const transport = o.transport ?? new TransferTransport({
-    timeoutMs: o.timeoutMs ?? 30000, concurrency: o.concurrency, allowHttp2: o.allowHttp2 !== false, proxy: o.proxy ?? null,
+    timeoutMs: o.timeoutMs ?? 30000, concurrency: o.concurrency, allowHttp2: o.allowHttp2 !== false, proxy: o.proxy ?? null, advancedTransport: o.advancedTransport ?? null,
   });
   const controller = new AbortController();
   const combined = o.signal ? AbortSignal.any([o.signal, controller.signal]) : controller.signal;
