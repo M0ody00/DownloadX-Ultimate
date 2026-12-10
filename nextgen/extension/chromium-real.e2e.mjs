@@ -48,7 +48,7 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
  const server=http.createServer((req,res)=>{
   if(req.url==='/'){
    res.writeHead(200,{'content-type':'text/html'});
-   res.end(`<html><a id="download" download="${filename}" href="/${filename}">Download</a></html>`);return;
+   res.end('<html><body><video id="video" controls preload="none" src="/sample.mp4" style="display:block;width:480px;height:270px"></video><a id="download" download="'+filename+'" href="/'+filename+'">Download</a></body></html>');return;
   }
   if(req.url==='/' + filename){res.writeHead(200,{'content-type':'application/zip','content-length':content.length});res.end(content);return;}
   res.writeHead(404);res.end();
@@ -77,6 +77,17 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
   const attached=await cdp.send('Target.attachToTarget',{targetId:tab.targetId,flatten:true});
   const session=attached.sessionId;
   await cdp.send('Runtime.enable',{},session);
+  async function until(expression,label,tries=80){
+   for(let i=0;i<tries;i++){
+    const result=await cdp.send('Runtime.evaluate',{expression,returnByValue:true},session);
+    if(result.result?.value===true)return;
+    await delay(125);
+   }
+   throw Error(label);
+  }
+  await until(`(()=>{const b=document.querySelector('#downloadx-smart-media');return !!b&&b.style.display==='block'&&/الفيديو|video/i.test(b.shadowRoot?.querySelector('#downloadx-media-button')?.textContent||'')})()`,'AUTO_VIDEO_BUTTON_MISSING');
+  await cdp.send('Runtime.evaluate',{expression:`(()=>{document.querySelector('#video').remove();const a=document.createElement('audio');a.controls=true;a.preload='none';a.src='/sample.mp3';a.style.cssText='display:block;width:320px;height:54px';document.body.prepend(a);})()`},session);
+  await until(`(()=>{const b=document.querySelector('#downloadx-smart-media');return !!b&&b.style.display==='block'&&/الصوت|audio/i.test(b.shadowRoot?.querySelector('#downloadx-media-button')?.textContent||'')})()`,'DYNAMIC_AUDIO_BUTTON_MISSING');
   let clicked=false;let lastResult;
   for(let tries=0;tries<50;tries++){
    const result=await cdp.send('Runtime.evaluate',{expression:`(()=>{const a=document.querySelector('#download');if(a){a.click();return true}return false})()` ,returnByValue:true},session);
@@ -92,14 +103,29 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
   }
   const disk=await fs.readFile(output);
   if(!disk.equals(content))throw new Error('ORIGINAL_BROWSER_DOWNLOAD_WAS_LOST');
-  const targets=(await cdp.send('Target.getTargets')).targetInfos;
+  let targets,dialog;
+  for(let tries=0;tries<80;tries++){
+   targets=(await cdp.send('Target.getTargets')).targetInfos;
+   dialog=targets.find(t=>/chrome-extension:\/\/[^/]+\/download-dialog\.html\?id=\d+$/.test(t.url));
+   if(dialog)break;
+   await delay(125);
+  }
+  if(!dialog)throw Error('AUTOMATIC_DOWNLOAD_FILE_INFO_DIALOG_MISSING');
+  const dialogAttached=await cdp.send('Target.attachToTarget',{targetId:dialog.targetId,flatten:true});
+  let dialogReady=false;
+  for(let tries=0;tries<40;tries++){
+   const r=await cdp.send('Runtime.evaluate',{expression:`document.querySelector('#filename')?.textContent.includes(${JSON.stringify(filename)})&&document.querySelector('#start')?.disabled===false`,returnByValue:true},dialogAttached.sessionId);
+   if(r.result?.value===true){dialogReady=true;break;}
+   await delay(125);
+  }
+  if(!dialogReady)throw Error('DOWNLOAD_DIALOG_METADATA_MISSING');
   // New Chromium headless builds vary in MV3 service worker lifecycle.
   // Presence of a chrome-extension target is a useful integration signal, not end-to-end capture proof.
   const extensionTarget=targets.filter(x=>(x.url||'').startsWith('chrome-extension://'));
-  return {passed:2,downloadPreserved:true,bytes:disk.length,
+  return {passed:5,downloadPreserved:true,autoVideoButton:true,dynamicAudioButton:true,downloadFileInfoDialog:true,bytes:disk.length,
    extensionTargets:extensionTarget.map(x=>x.type),
    chromiumBinary:chromium,profilesIsolated:true,
-   note:'Real Chromium browser download was preserved; no Native Messaging host or Windows profile tested.'};
+   note:'Real Chrome tested automatic video/audio overlay and file-info popup; original browser download preserved. No Windows user profile or native handoff tested.'};
  }finally{
   cdp?.close();
   if(proc&&!proc.killed)proc.kill('SIGTERM');
