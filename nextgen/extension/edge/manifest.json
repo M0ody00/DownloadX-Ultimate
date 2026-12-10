@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DownloadX NextGen — Edge (staging)",
   "description": "Authorized, safe browser download handoff for DownloadX. No cookie interception or DRM bypass.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "permissions": [
     "downloads",
     "contextMenus",
@@ -11,7 +11,8 @@
     "activeTab",
     "scripting",
     "tabs",
-    "webRequest"
+    "webRequest",
+    "alarms"
   ],
   "host_permissions": [
     "http://*/*",
@@ -36,5 +37,6 @@
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "minimum_chrome_version": "120"
 }
