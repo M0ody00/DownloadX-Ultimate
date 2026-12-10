@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { TransferTransport, stripOriginCredentials } from './transport.mjs';
 import { AdaptiveTransferGate, TransferSpeedEstimator, autoChunkBytes, retryAfterMs } from './adaptive.mjs';
+import {DynamicRangeQueue} from './dynamic-ranges.mjs';
 
 const delay = async (ms, signal) => {
   try { await sleep(ms, undefined, { signal }); }
@@ -191,6 +192,7 @@ function validateOptions(options) {
       throw new Error(`Reserved request header ${name}`);
     headers[name] = String(value);
   }
+  if (options.dynamicSegmentation !== undefined && typeof options.dynamicSegmentation !== 'boolean') throw new Error('dynamicSegmentation must be boolean');
   if (options.autoChunking !== undefined && typeof options.autoChunking !== 'boolean') throw new Error('autoChunking must be boolean');
   if (options.allowVerifiedLinkRenewal !== undefined && typeof options.allowVerifiedLinkRenewal !== 'boolean') throw new Error('allowVerifiedLinkRenewal must be boolean');
   if (options.adaptiveConcurrency !== undefined && typeof options.adaptiveConcurrency !== 'boolean') throw new Error('adaptiveConcurrency must be boolean');
@@ -319,20 +321,24 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
     if (mode === 'ranges') {
       let checkpointChain = Promise.resolve();
       const persist = () => { checkpointChain = checkpointChain.then(() => atomicJson(manifestFile, manifest)); return checkpointChain; };
-      let nextIndex = 0;
+      const dynamic = o.dynamicSegmentation === true && !!(etag || o.expectedSha256);
+      const queue = new DynamicRangeQueue(manifest.done,{blockBytes:chunkBytes,maxWorkers:o.concurrency,maxSpanBlocks:dynamic?Math.max(1,Math.min(8,Math.floor(32*1024*1024/chunkBytes))):1});
       let firstError;
-      const worker = async () => {
+      const worker = async workerId => {
         while (!combined.aborted) {
-          const i = nextIndex++;
-          if (i >= chunks) break;
-          if (manifest.done[i]) continue;
-          const start = i * chunkBytes;
-          const end = Math.min(source.size - 1, start + chunkBytes - 1);
+          const indexes = queue.claim(workerId);
+          if (!indexes) break;
+          const end = Math.min(source.size - 1, (indexes.at(-1)+1)*chunkBytes - 1);
           try {
             for (let attempt = 0; attempt <= o.retries; attempt++) {
               let lease = false;
               try {
                 await gate.acquire(combined); lease = true;
+                const first = indexes.find(i=>!manifest.done[i]);
+                if(first===undefined)break;
+                const start=first*chunkBytes;
+                const requestStarted=performance.now();
+                if(dynamic)onProgress({state:'segmentation',worker:workerId,start,end,blocks:indexes.at(-1)-first+1});
                 const headers = { ...transferHeaders, range: `bytes=${start}-${end}` };
                 if (etag || source.modified) headers['if-range'] = etag || source.modified;
                 const res = await transport.request(source.finalUrl, { headers, signal: combined });
@@ -350,32 +356,41 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
                 if (etag && res.headers.etag && text(res.headers.etag) !== etag) {
                   res.stream.resume(); throw new Error('SOURCE_CHANGED: ETag changed during transfer');
                 }
-                let position = start;
-                const chunkHasher = crypto.createHash('sha256');
-                for await (const buffer of res.stream) {
-                  if (combined.aborted) throw new Error('Canceled');
-                  if (position + buffer.length > end + 1) throw new Error('Response larger than Content-Range');
-                  await limiter.wait(buffer.length, combined);
-                  if(o.rateLimiter) await o.rateLimiter.consume(buffer.length, combined);
-                  let offset = 0;
-                  while (offset < buffer.length) {
-                    const { bytesWritten } = await file.write(buffer, offset, buffer.length - offset, position + offset);
-                    if (bytesWritten < 1) throw new Error('Write returned zero bytes');
-                    offset += bytesWritten;
+                let position=start,block=first,blockHasher=crypto.createHash('sha256');
+                for await(const buffer of res.stream){
+                  if(combined.aborted)throw new Error('Canceled');
+                  if(position+buffer.length>end+1)throw new Error('Response larger than Content-Range');
+                  await limiter.wait(buffer.length,combined);
+                  if(o.rateLimiter)await o.rateLimiter.consume(buffer.length,combined);
+                  let offset=0;
+                  while(offset<buffer.length){
+                    if(combined.aborted)throw new Error('Canceled');
+                    const boundary=Math.min(source.size,(block+1)*chunkBytes);
+                    const length=Math.min(buffer.length-offset,boundary-position);
+                    if(length<=0)throw new Error('Invalid segment boundary');
+                    let written=0;
+                    while(written<length){
+                      const {bytesWritten}=await file.write(buffer,offset+written,length-written,position+written);
+                      if(bytesWritten<1)throw new Error('Write returned zero bytes');
+                      written+=bytesWritten;
+                    }
+                    blockHasher.update(buffer.subarray(offset,offset+length));
+                    position+=length;offset+=length;
+                    if(position===boundary){
+                      await file.sync();
+                      manifest.hashes[block]=blockHasher.digest('hex');
+                      manifest.done[block]=true;
+                      await persist();
+                      const len=boundary-block*chunkBytes;
+                      savedBytes+=len;transferredThisRun+=len;
+                      emit('progress',{chunk:block});
+                      block++;blockHasher=crypto.createHash('sha256');
+                    }
                   }
-                  position += buffer.length;
-                  chunkHasher.update(buffer);
                 }
-                if (position !== end + 1) throw new Error('Unexpected end of ranged response');
-                await file.sync();
-                manifest.hashes[i] = chunkHasher.digest('hex');
-                manifest.done[i] = true;
-                await persist();
-                const len = end - start + 1;
-                savedBytes += len;
-                transferredThisRun += len;
+                if(position!==end+1)throw new Error('Unexpected end of ranged response');
+                queue.record(workerId,end-start+1,performance.now()-requestStarted);
                 gate.success();
-                emit('progress', { chunk: i });
                 break;
               } catch (err) {
                 if (err.retryable || ['ECONNRESET', 'ETIMEDOUT', 'EPIPE'].includes(err.code))
@@ -395,7 +410,7 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
           }
         }
       };
-      await Promise.all(Array.from({ length: Math.min(o.concurrency, chunks) }, () => worker()));
+      await Promise.all(Array.from({ length: Math.min(o.concurrency, chunks) }, (_,id) => worker(id)));
       await checkpointChain;
       if (firstError) throw firstError;
       if (combined.aborted) throw new Error('Canceled');
