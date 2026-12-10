@@ -9,18 +9,18 @@ const manifest=JSON.parse(await fs.readFile(path.join(base,'manifest.json'),'utf
 const code=await fs.readFile(path.join(base,'background.js'),'utf8');
 function event(){const callbacks=[];return {addListener:f=>callbacks.push(f),trigger:async(...args)=>Promise.all(callbacks.map(f=>f(...args)))};}
 function testBrowser(settings={}){
- const e=Object.fromEntries(['download','installed','startup','messages','context','storage','requests','tabs'].map(k=>[k,event()]));
- const sent=[],sessionDownloads=[],state={autoCapture:true,excludedHosts:[],language:'ar',...settings};
+ const e=Object.fromEntries(['downloadChanged','download','installed','startup','messages','context','storage','requests','tabs'].map(k=>[k,event()]));
+ const sent=[],sessionDownloads=[],downloadItems=new Map(),state={autoCapture:true,excludedHosts:[],language:'ar',...settings};
  const b={
   runtime:{id:'dx-test',onInstalled:e.installed,onStartup:e.startup,onMessage:e.messages,sendNativeMessage:async(host,message)=>{sent.push({host,message});return {ok:true};}},
-  downloads:{onCreated:e.download,download:async o=>{sessionDownloads.push(o);return 99;},cancel:()=>{throw Error('Browser original download must never be canceled');}},
+  downloads:{onCreated:e.download,onChanged:e.downloadChanged,search:async ({id})=>downloadItems.has(id)?[downloadItems.get(id)]:[],download:async o=>{sessionDownloads.push(o);return 99;},cancel:()=>{throw Error('Browser original download must never be canceled');}},
   contextMenus:{onClicked:e.context,removeAll:async()=>{},create:()=>{},update:async()=>{}},
   storage:{local:{get:async()=>state,set:async changes=>Object.assign(state,changes)},onChanged:e.storage},
   webRequest:{onCompleted:e.requests},tabs:{onRemoved:e.tabs}
  };
  const logs=[];
  vm.runInNewContext(code,{browser:b,URL,Date,console:{warn:s=>logs.push(s)},Map,Set,String,Array,Number}, {timeout:1500});
- return {e,sent,logs,state,sessionDownloads};
+ return {e,sent,logs,state,sessionDownloads,downloadItems};
 }
 test('Firefox MV3 has background scripts (not unsupported service_worker), native message permission and unique ID',()=>{
  assert.equal(manifest.manifest_version,3);
@@ -77,4 +77,16 @@ test('Firefox explicit session download stays in browser and rejects private or 
  assert.equal(b.sessionDownloads[0].url,item.linkUrl);
  assert.equal(b.sessionDownloads[0].saveAs,true);
  assert.equal(b.sent.length,0);
+});
+
+test('Firefox completed session sends only local receipt fields to separate native host',async()=>{
+ const b=testBrowser();
+ b.downloadItems.set(99,{id:99,byExtensionId:'dx-test',state:'complete',fileSize:10,filename:'C:\\Downloads\\file.zip',
+   startTime:'2026-01-01T00:00:00Z',url:'https://example.org/file?secret=private'});
+ await b.e.downloadChanged.trigger({id:99,state:{current:'complete'}});
+ assert.equal(b.sent.length,1);
+ assert.equal(b.sent[0].host,'com.downloadx.session');
+ assert.equal(b.sent[0].message.browser,'firefox');
+ assert.equal(b.sent[0].message.bytes,10);
+ assert.equal(b.sent[0].message.url,undefined);
 });
