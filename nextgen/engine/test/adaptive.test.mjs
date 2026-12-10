@@ -145,3 +145,46 @@ test('initial byte-range capability probe retries HTTP 503 before starting any f
  assert.ok(probes>=2);
  assert.equal(sha(await fs.readFile(output)),sha(data));
 });
+
+test('event-driven gate wakes immediately when a worker releases its lease', async () => {
+  const gate = new AdaptiveTransferGate(1);
+  await gate.acquire();
+  let acquired = false;
+  const pending = gate.acquire().then(() => { acquired = true; });
+  assert.equal(gate.waiters.size, 1);
+  gate.release();
+  await pending;
+  assert.equal(acquired, true);
+  assert.equal(gate.waiters.size, 0);
+  gate.release();
+});
+
+test('gate clears aborted waiters and wakes at cooldown expiry', async () => {
+  const gate = new AdaptiveTransferGate(2);
+  gate.throttle(100);
+  const c = new AbortController();
+  const canceled = gate.acquire(c.signal);
+  c.abort();
+  await assert.rejects(canceled, /Canceled/);
+  assert.equal(gate.waiters.size, 0);
+  await gate.acquire();
+  assert.equal(gate.active, 1);
+  gate.release();
+  assert.equal(gate.waiters.size, 0);
+});
+
+test('completed HTTP requests detach abort listeners from shared download signal', async t => {
+  const { getEventListeners } = await import('node:events');
+  const { TransferTransport } = await import('../lib/transport.mjs');
+  const server = http.createServer((_req, res) => res.end('ok'));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const transport = new TransferTransport({ allowHttp2: false });
+  t.after(async () => { transport.close(); await new Promise(resolve => server.close(resolve)); });
+  const controller = new AbortController();
+  for (let i = 0; i < 25; i++) {
+    const reply = await transport.request(`http://127.0.0.1:${server.address().port}/`, { signal: controller.signal });
+    for await (const _ of reply.stream) {}
+  }
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+});
