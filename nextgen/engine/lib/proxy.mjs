@@ -35,7 +35,8 @@ export class HttpConnectAgent extends https.Agent {
     request.once('connect', (response, socket, head) => {
       if (response.statusCode !== 200) {
         socket.destroy();
-        done(new Error(`PROXY_CONNECT_REFUSED HTTP ${response.statusCode}`));
+        done(Object.assign(new Error(response.statusCode === 407 ? 'PROXY_AUTH_REQUIRED HTTP 407' :
+          `PROXY_CONNECT_REFUSED HTTP ${response.statusCode}`), { status: response.statusCode }));
         return;
       }
       if (head.length) socket.unshift(head);
@@ -44,11 +45,22 @@ export class HttpConnectAgent extends https.Agent {
         checkServerIdentity: (_server, certificate) => tls.checkServerIdentity(host, certificate),
         ...this.tlsOptions,
       });
-      secure.once('secureConnect', () => done(null, secure));
-      secure.once('error', error => done(error));
+      const timer = setTimeout(() => secure.destroy(Object.assign(new Error('Proxy TLS handshake timed out'), {code:'ETIMEDOUT'})), this.timeoutMs);
+      const cleanup = () => clearTimeout(timer);
+      secure.once('secureConnect', () => { cleanup(); done(null, secure); });
+      secure.once('error', error => { cleanup(); done(error); });
+      secure.once('close', () => {
+        cleanup();
+        if (!finished) done(Object.assign(new Error('Proxy TLS connection closed'), {code:'ECONNRESET'}));
+      });
+    });
+    request.once('response', response => {
+      response.resume();
+      done(Object.assign(new Error(response.statusCode === 407 ? 'PROXY_AUTH_REQUIRED HTTP 407' :
+        `PROXY_CONNECT_REFUSED HTTP ${response.statusCode}`), {status: response.statusCode}));
     });
     request.once('error', error => done(error));
-    request.once('timeout', () => request.destroy(new Error('Proxy CONNECT timeout')));
+    request.once('timeout', () => request.destroy(Object.assign(new Error('Proxy CONNECT timeout'), {code:'ETIMEDOUT'})));
     request.end();
   }
 }
