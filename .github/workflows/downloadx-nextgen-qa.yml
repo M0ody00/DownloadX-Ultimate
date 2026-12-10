@@ -240,6 +240,12 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
+          # The fixture starts its own KDC; do not launch distro system daemons.
+          if [ ! -e /usr/sbin/policy-rc.d ]; then
+            printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d >/dev/null
+            sudo chmod 755 /usr/sbin/policy-rc.d
+            trap 'sudo rm -f /usr/sbin/policy-rc.d' EXIT
+          fi
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends krb5-kdc krb5-admin-server krb5-user python3-gssapi
           /usr/bin/python3 qa/enterprise-kerberos.e2e.py
       - name: Report feature acceptance gaps
