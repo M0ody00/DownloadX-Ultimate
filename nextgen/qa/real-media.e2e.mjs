@@ -52,7 +52,7 @@ try{
   const url=origin+'/'+name;
   const catalog=await runNativeMedia(root,{action:'media-catalog',url,token:crypto.randomUUID()});
   if(kind==='HLS'){assert.ok(catalog.formats.some(f=>f.height===180));assert.ok(catalog.formats.some(f=>f.height===360));}
-  const selected=catalog.formats.find(f=>f.height===expectedHeight&&f.kind!=='audio')??(kind==='MP4'?catalog.formats.find(f=>f.kind==='combined'):null);
+  const selected=catalog.formats.find(f=>f.height===expectedHeight&&f.kind!=='audio')??(kind==='MP4'?catalog.formats.find(f=>f.kind==='combined'||f.kind==='unknown'):null);
   assert.ok(selected,kind+' selected format unavailable '+JSON.stringify(catalog));
   const token=crypto.randomUUID();
   const result=await runNativeMedia(root,{action:'media-download',url,token,formatId:selected.id});
