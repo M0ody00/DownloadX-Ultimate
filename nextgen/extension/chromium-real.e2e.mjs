@@ -57,6 +57,7 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
    res.writeHead(200,{'content-type':'text/html'});
    res.end('<html><body><video id="video" controls preload="none" src="/sample.mp4" style="display:block;width:480px;height:270px"></video><a id="download" download="'+filename+'" href="/'+filename+'">Download</a></body></html>');return;
   }
+  if(req.url==='/embedded-player'){res.writeHead(200,{'content-type':'text/html'});res.end('<html><body><video controls preload="none" src="/embedded.mp4" style="display:block;width:240px;height:130px"></video></body></html>');return;}
   if(req.url==='/'+takeoverName){
    const range=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range||'');
    const start=range?Number(range[1]):0,end=range?Number(range[2]):takeoverContent.length-1;
@@ -106,6 +107,8 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
   await until(`(()=>{const b=document.querySelector('#downloadx-smart-media');return !!b&&b.style.display==='block'&&/الفيديو|video/i.test(b.shadowRoot?.querySelector('#downloadx-media-button')?.textContent||'')})()`,'AUTO_VIDEO_BUTTON_MISSING');
   await cdp.send('Runtime.evaluate',{expression:`(()=>{document.querySelector('#video').remove();const a=document.createElement('audio');a.controls=true;a.preload='none';a.src='/sample.mp3';a.style.cssText='display:block;width:320px;height:54px';document.body.prepend(a);})()`},session);
   await until(`(()=>{const b=document.querySelector('#downloadx-smart-media');return !!b&&b.style.display==='block'&&/الصوت|audio/i.test(b.shadowRoot?.querySelector('#downloadx-media-button')?.textContent||'')})()`,'DYNAMIC_AUDIO_BUTTON_MISSING');
+  await cdp.send('Runtime.evaluate',{expression:`(()=>{const f=document.createElement('iframe');f.id='embedded-qa';f.src='/embedded-player';f.style.cssText='width:300px;height:180px';document.body.append(f);})()`},session);
+  await until(`(()=>{const b=document.querySelector('#embedded-qa')?.contentDocument?.querySelector('#downloadx-smart-media');return !!b&&b.style.display==='block'})()`,'EMBEDDED_MEDIA_BUTTON_MISSING');
   let clicked=false;let lastResult;
   for(let tries=0;tries<50;tries++){
    const result=await cdp.send('Runtime.evaluate',{expression:`(()=>{const a=document.querySelector('#download');if(a){a.click();return true}return false})()` ,returnByValue:true},session);
@@ -162,6 +165,7 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
    const health=await cdp.send('Runtime.evaluate',{expression:`new Promise(resolve=>{const token=crypto.randomUUID();let port;try{port=chrome.runtime.connectNative('com.downloadx.takeover');port.onMessage.addListener(m=>{resolve(m);port.disconnect()});port.onDisconnect.addListener(()=>resolve({error:chrome.runtime.lastError?.message||'disconnected'}));port.postMessage({schema:1,action:'health',token});}catch(e){resolve({error:e.message});}setTimeout(()=>resolve({error:'timeout'}),6000)})`,awaitPromise:true,returnByValue:true},workerSession);
    if(health.result?.value?.state!=='health'||health.result?.value?.ok!==true)throw Error('REAL_NATIVE_HEALTH_FAILED '+JSON.stringify(health.result?.value));
    const popupTarget=await cdp.send('Target.createTarget',{url:'chrome-extension://'+extensionId+'/popup.html'});
+   await cdp.send('Target.activateTarget',{targetId:popupTarget.targetId});
    const popupSession=(await cdp.send('Target.attachToTarget',{targetId:popupTarget.targetId,flatten:true})).sessionId;
    let connected=false;
    for(let n=0;n<60;n++){const r=await cdp.send('Runtime.evaluate',{expression:"document.querySelector('#dot')?.dataset.state==='connected'&&!!document.querySelector('#queue')&&!!document.querySelector('#sites')",returnByValue:true},popupSession);if(r.result?.value===true){connected=true;break;}await delay(150);}
@@ -190,7 +194,7 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
    if(!nativeBytes.equals(takeoverContent)||completed.record.sha256!==crypto.createHash('sha256').update(takeoverContent).digest('hex'))throw Error('NATIVE_TAKEOVER_FILE_INTEGRITY');
    if(fsSync.existsSync(path.join(downloads,takeoverName)))throw Error('DUPLICATE_BROWSER_FILE');
   }
-  return {passed:process.platform==='linux'?6:5,downloadPreserved:true,autoVideoButton:true,dynamicAudioButton:true,downloadFileInfoDialog:true,nativeTakeoverVerified:process.platform==='linux',integrationDashboardVerified:process.platform==='linux',bytes:disk.length,
+  return {passed:process.platform==='linux'?6:5,downloadPreserved:true,autoVideoButton:true,dynamicAudioButton:true,embeddedVideoButton:true,downloadFileInfoDialog:true,nativeTakeoverVerified:process.platform==='linux',integrationDashboardVerified:process.platform==='linux',bytes:disk.length,
    extensionTargets:extensionTarget.map(x=>x.type),
    chromiumBinary:chromium,profilesIsolated:true,
    note:'Real Chrome tested automatic video/audio overlay and file-info popup; original browser download preserved. Native takeover is verified only in the isolated Linux Chrome profile; Windows user profile still requires integration.'};
