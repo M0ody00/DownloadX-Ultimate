@@ -38,5 +38,5 @@ export function normalizeHost(value){
  return (suffix?'.':'')+host;
 }
 export function trustedExtensionPage(api,sender){
- const u=sender?.url;return typeof u==='string'&&(u===api.runtime.getURL('popup.html')||u===api.runtime.getURL('integration.html'));
+ const u=sender?.url;return typeof u==='string'&&(u===api.runtime.getURL('popup.html')||u===api.runtime.getURL('integration.html')||(u.startsWith(api.runtime.getURL('popup.html')+'?tab=')&&/^\d+$/.test(u.slice((api.runtime.getURL('popup.html')+'?tab=').length))));
 }
