@@ -52,3 +52,14 @@ test('crash recovery resumes only the same original browser download',async()=>{
  f.item.paused=true;f.local.takeover_lease_17={id:17,startTime:'other',at:0};
  await f.c.recover();assert.deepEqual(f.events,['resume']);assert.equal(f.item.paused,true);
 });
+
+test('direct file without Content-Disposition is eligible only with strong identity and recognized file type',()=>{
+ const h=event.responseHeaders.filter(x=>x.name!=='content-disposition');
+ assert.ok(observedIdentity({...event,responseHeaders:h}));
+ assert.equal(observedIdentity({...event,url:'https://example.test/navigation',responseHeaders:h}),null);
+ const f=fixture();f.c.observe({...event,method:'POST'});assert.equal(matchIdentity(f.item,f.c.observed),null);
+});
+test('native concurrency limit preserves additional browser downloads without pausing',async()=>{
+ const f=fixture();f.c.maxActive=1;f.c.active.set(99,{});const r=await f.c.start(17);
+ assert.equal(r.state,'browser-fallback');assert.equal(f.session.takeover_status_17.reason,'native-capacity');assert.deepEqual(f.events,[]);
+});
