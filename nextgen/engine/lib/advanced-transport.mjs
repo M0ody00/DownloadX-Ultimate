@@ -38,7 +38,7 @@ export function buildCurlConfig(url,{method='GET',headers={},mode='http3',proxy=
   // Tunnel even plain HTTP so intermediate proxy auth responses never masquerade as origin bytes.
   options.push('proxytunnel');
   if(auth==='ntlm')options.push('proxy-ntlm');
-  if(auth==='negotiate')options.push('proxy-negotiate');
+  if(auth==='negotiate')options.push('proxy-negotiate','proxy-service-name = '+safeValue('HTTP'),'delegation = '+safeValue('none'));
   if(auth!=='none')options.push('proxy-user = '+safeValue(credentials??':'));
  }
  if(caFile)options.push('cacert = '+safeValue(caFile));
@@ -74,12 +74,14 @@ public static class DxPac {
  [return:MarshalAs(UnmanagedType.Bool)]
  static extern bool WinHttpGetProxyForUrl(IntPtr session,string url,ref Options options,out Info info);
  [DllImport("winhttp.dll")] static extern bool WinHttpCloseHandle(IntPtr handle);
+ [DllImport("winhttp.dll",SetLastError=true)] static extern bool WinHttpSetTimeouts(IntPtr session,int resolve,int connect,int send,int receive);
  [DllImport("kernel32.dll")] static extern IntPtr GlobalFree(IntPtr pointer);
- public static string Resolve(string url,string pac) {
+ public static string Resolve(string url,string pac,int timeout) {
   IntPtr session=WinHttpOpen("DownloadX PAC resolver",1,null,null,0);
   if(session==IntPtr.Zero)throw new InvalidOperationException("PAC_SESSION_FAILED");
   Info info=new Info();
   try {
+   if(!WinHttpSetTimeouts(session,timeout,timeout,timeout,timeout))throw new InvalidOperationException("PAC_WINHTTP_ERROR_"+Marshal.GetLastWin32Error());
    var options=new Options{Flags=2,ConfigUrl=pac,AutoLogon=false};
    if(!WinHttpGetProxyForUrl(session,url,ref options,out info))
      throw new InvalidOperationException("PAC_WINHTTP_ERROR_"+Marshal.GetLastWin32Error());
@@ -118,18 +120,19 @@ export async function resolveWindowsProxy(url,{signal,timeoutMs=30000,pacUrl=nul
   const p=new URL(pacUrl);
   if(!['http:','https:'].includes(p.protocol)||p.username||p.password||p.hash)throw fail('INVALID_EXPLICIT_PAC_URL');
   pacUrl=p.href;
-  script="$ErrorActionPreference='Stop';$u=[Console]::In.ReadLine();$pac=[Console]::In.ReadLine();Add-Type -TypeDefinition @'\n"+pacInterop+"\n'@\n[Console]::WriteLine([DxPac]::Resolve($u,$pac));";
+  script="$ErrorActionPreference='Stop';$u=[Console]::In.ReadLine();$pac=[Console]::In.ReadLine();Add-Type -TypeDefinition @'\n"+pacInterop+"\n'@\n[Console]::WriteLine([DxPac]::Resolve($u,$pac,"+Math.max(1000,Math.floor(timeoutMs/3))+"));";
  }
  return new Promise((resolve,reject)=>{
-  const child=spawn(ps,['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,stdio:['pipe','pipe','pipe'],signal});
-  let out='',overflow=false;
+  const encoded=Buffer.from(script,'utf16le').toString('base64');
+  const child=spawn(ps,['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',encoded],{windowsHide:true,stdio:['pipe','pipe','pipe'],signal});
+  let out='',stderr='',overflow=false;
   const timer=setTimeout(()=>{child.kill();reject(fail('PAC_RESOLUTION_TIMEOUT',{code:'ETIMEDOUT'}))},timeoutMs);
   child.stdout.on('data',b=>{out+=b;if(out.length>4096){overflow=true;child.kill()}});
-  child.stderr.resume();child.stdin.on('error',()=>{});
+  child.stderr.on('data',b=>{if(stderr.length<8192)stderr+=b.toString().slice(0,8192-stderr.length)});child.stdin.on('error',()=>{});
   child.once('error',()=>{clearTimeout(timer);reject(fail(signal?.aborted?'Canceled':'PAC_RESOLUTION_FAILED'))});
   child.once('close',code=>{
    clearTimeout(timer);
-   try{if(code!==0||overflow)throw fail('PAC_RESOLUTION_FAILED');
+   try{if(signal?.aborted)throw fail('Canceled');if(code!==0||overflow){const reason=/PAC_WINHTTP_ERROR_\d+|PAC_NO_SUPPORTED_ROUTE|PAC_SESSION_FAILED/.exec(stderr);throw fail(reason?.[0]||'PAC_RESOLUTION_FAILED');}
     const result=out.trim();
     resolve(pacUrl?parsePacRoute(result):result==='DIRECT'?null:proxyURL(result));
    }catch(e){reject(e)}
