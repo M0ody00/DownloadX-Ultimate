@@ -1,9 +1,17 @@
 import { captureDecision, RecentCaptureGuard, nativeCapturePayload } from './capture-policy.mjs';
+import { TakeoverCoordinator } from './takeover.mjs';
 
 const HOST='com.downloadx.host';
 const SESSION_HOST='com.downloadx.session';
-const defaults={ autoCapture:true,excludedHosts:[],language:'ar',showVideoButton:true,downloadDialog:true,captureAllFiles:true };
+const defaults={ autoCapture:true,excludedHosts:[],language:'ar',showVideoButton:true,downloadDialog:true,captureAllFiles:true,autoTakeover:true };
 const guard=new RecentCaptureGuard({ ttlMs: 120000 });
+const takeover=new TakeoverCoordinator(chrome);
+chrome.webRequest.onHeadersReceived?.addListener(e=>takeover.observe(e),{urls:['http://*/*','https://*/*']},['responseHeaders']);
+if(chrome.alarms){
+ chrome.alarms.onAlarm.addListener(a=>{if(a.name==='dx-takeover-recovery')return takeover.recover().catch(()=>{});});
+ chrome.alarms.create('dx-takeover-recovery',{periodInMinutes:0.5}).catch(()=>{});
+ void takeover.recover().catch(()=>{});
+}
 const videoRegex=/\.(?:m3u8|mpd|mp4|webm|mkv|mov|m4a|mp3|wav|flac|aac|ogg|ogv|opus|avi|mpeg|m4v)(?:[?#]|$)/i;
 const segmentRegex=/\.(?:ts|m4s|cmfv|cmfa)(?:[?#]|$)/i;
 const titles={ar:{link:'تنزيل الرابط بواسطة DownloadX',media:'فتح الوسائط في DownloadX',session:'تنزيل بجلسة المتصفح (الحساب الحالي)'},
@@ -91,7 +99,12 @@ chrome.downloads.onCreated.addListener(async item=>{
     const decision=captureDecision(item,settings);
     const url=item.finalUrl||item.url;
     if(settings.autoCapture===false||excluded(url,settings)||(!decision.capture&&!settings.captureAllFiles)||!guard.shouldCapture(item.id))return;
-    if(settings.downloadDialog!==false&&chrome.windows?.create){await showDownloadDialog(item);return;}
+    if(settings.downloadDialog!==false&&chrome.windows?.create){
+      await showDownloadDialog(item);
+      if(settings.autoTakeover!==false&&chrome.runtime.connectNative)await takeover.start(item.id);
+      return;
+    }
+    if(settings.autoTakeover!==false&&chrome.runtime.connectNative){await takeover.start(item.id);return;}
     if(!decision.capture)return;
     const result=await sendNative(nativeCapturePayload(item,decision));
     if(!result.ok)console.warn('DownloadX: native handoff failed, preserving browser download.');
@@ -136,13 +149,14 @@ chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
     if(!Number.isInteger(id)||id<0){respond({urls:[]});return false;}
     chrome.storage.session.get('media_'+id).then(v=>respond({urls:v['media_'+id]??[]})).catch(()=>respond({urls:[]}));return true;
   }
-  if(message?.type==='download-dialog-start'){
-    const id=message.id,validSender=_sender?.url?.startsWith(chrome.runtime.getURL('download-dialog.html')+'?');
+  if(['download-dialog-start','download-dialog-browser'].includes(message?.type)){
+    const id=message.id,validSender=Number.isSafeInteger(id)&&_sender?.url===chrome.runtime.getURL('download-dialog.html?id='+id);
     if(!validSender||!Number.isSafeInteger(id)){respond({ok:false});return false;}
     (async()=>{const [item]=await chrome.downloads.search({id});const settings=await getSettings();
       const url=item?.finalUrl||item?.url;
       if(!item||item.incognito||excluded(url,settings))return {ok:false};
-      return transmit(url,'capture','download-dialog');
+      if(message.type==='download-dialog-browser')return takeover.stop(id);
+      return takeover.start(id);
     })().then(respond).catch(()=>respond({ok:false}));return true;
   }
   return false;
