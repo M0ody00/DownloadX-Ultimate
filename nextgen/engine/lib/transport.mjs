@@ -24,6 +24,8 @@ export class TransferTransport {
     this.httpAgent = new http.Agent({ keepAlive: true, maxSockets: concurrency + 2 });
     this.httpsAgent = new https.Agent({ keepAlive: true, maxSockets: concurrency + 2 });
     this.sessions = new Map();
+    this.negotiations = new Map();
+    this.connectingSessions = new Set();
     this.disabledH2 = new Set();
     this.closed = false;
   }
@@ -34,6 +36,14 @@ export class TransferTransport {
     if (this.closed || !this.allowHttp2 || !origin.startsWith('https:') || this.disabledH2.has(origin)) return null;
     const previous = this.sessions.get(origin);
     if (previous && !previous.destroyed && !previous.closed) return previous;
+    if (this.negotiations.has(origin)) return this.negotiations.get(origin);
+    const pending = this.negotiateH2(origin);
+    this.negotiations.set(origin, pending);
+    try { return await pending; }
+    finally { if (this.negotiations.get(origin) === pending) this.negotiations.delete(origin); }
+  }
+
+  async negotiateH2(origin) {
     let session;
     try {
       session = http2.connect(origin, {
@@ -42,19 +52,24 @@ export class TransferTransport {
       });
       // Network failures must never throw from an unhandled session 'error' event.
       session.on('error', () => {});
+      this.connectingSessions.add(session);
       await new Promise((resolve, reject) => {
-        const timer = setTimeout(() => finish(new Error('HTTP/2 negotiation timeout')), this.timeoutMs);
+        const timer = setTimeout(() => finish(timeoutError()), this.timeoutMs);
         function finish(err) {
           clearTimeout(timer);
           session.removeListener('connect', connected);
           session.removeListener('error', failed);
+          session.removeListener('close', closed);
           if (err) reject(err); else resolve();
         }
         const connected = () => finish(null);
         const failed = err => finish(err);
         session.once('connect', connected);
+        const closed = () => finish(new Error('HTTP/2 negotiation closed'));
         session.once('error', failed);
+        session.once('close', closed);
       });
+      if (this.closed || session.destroyed || session.closed) { session.destroy(); return null; }
       if (session.socket?.alpnProtocol !== 'h2') {
         this.disabledH2.add(origin);
         session.destroy();
@@ -64,9 +79,10 @@ export class TransferTransport {
       this.sessions.set(origin, session);
       return session;
     } catch {
-      this.disabledH2.add(origin);
       try { session?.destroy(); } catch {}
       return null;
+    } finally {
+      this.connectingSessions.delete(session);
     }
   }
 
@@ -135,7 +151,7 @@ export class TransferTransport {
       });
       stream.once('close', () => { if (!settled) { settled = true; reject(new Error('HTTP/2 stream closed before response')); } });
       if (signal) {
-        const abort = () => stream.close(http2.constants.NGHTTP2_CANCEL);
+        const abort = () => stream.destroy(new Error('Canceled'), http2.constants.NGHTTP2_CANCEL);
         if (signal.aborted) abort();
         else {
           signal.addEventListener('abort', abort, { once: true });
@@ -157,13 +173,15 @@ export class TransferTransport {
       const origin = current.origin;
       let reply;
       const session = await this.getH2(origin, current);
+      if (this.closed) throw new Error('Transport closed');
+      if (signal?.aborted) throw new Error('Canceled');
       if (session) {
         try { reply = await this.oneHttp2(session, current.href, { method, headers: fields, signal }); }
         catch (err) {
           // Re-negotiate and use HTTP/1.1 only if the connection failed before a response.
-          this.disabledH2.add(origin);
-          session.destroy();
+          // Cancellation or a single failed stream must not kill healthy siblings.
           if (signal?.aborted) throw err;
+          if (session.destroyed || session.closed) this.sessions.delete(origin);
         }
       }
       if (!reply) reply = await this.oneHttp1(current.href, { method, headers: fields, signal });
@@ -187,6 +205,8 @@ export class TransferTransport {
 
   close() {
     this.closed = true;
+    for (const s of this.connectingSessions) try { s.destroy(); } catch {}
+    this.connectingSessions.clear();
     for (const s of this.sessions.values()) try { s.destroy(); } catch {}
     this.sessions.clear();
     this.httpAgent.destroy();
