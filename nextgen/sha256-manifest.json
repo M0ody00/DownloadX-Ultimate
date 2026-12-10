@@ -65,6 +65,11 @@
       "sha256": "8c3d3865cb5814ec9f1de8ee657676767e0fb4620c2ed538e03a448230a033b9"
     },
     {
+      "path": "docs/INTEGRATION-ULTIMATE.md",
+      "bytes": 1373,
+      "sha256": "90a63352eff9114f0ce8ebb4a37d3392c74c9705f8eedaa87fa6a90847df9cf3"
+    },
+    {
       "path": "docs/PARITY-ACCEPTANCE.md",
       "bytes": 2648,
       "sha256": "15cff3954527805f0ffd8f2e6ee641f2225e0e9b32ab2275b0da6de239ee93f2"
@@ -251,8 +256,8 @@
     },
     {
       "path": "extension/chromium-real.e2e.mjs",
-      "bytes": 13282,
-      "sha256": "cd3fbc3dae76dd5952790ffe68bcc90306ff5d7cf969e9a376547276910ed4f8"
+      "bytes": 15057,
+      "sha256": "7cd6187099e2b2c041079170ec1ed140e99652fc388ef9846eeb76274f04743f"
     },
     {
       "path": "extension/edge/README.md",
@@ -261,8 +266,8 @@
     },
     {
       "path": "extension/edge/background.js",
-      "bytes": 10584,
-      "sha256": "53f2ae4c0363b4353b9d239a11f5814d48ceac72fba42a7044a69ba8690fdc52"
+      "bytes": 12329,
+      "sha256": "e55a3e65f05e560ce8f10a8145985fad26ef693edf1bba4386229671d4a3ff80"
     },
     {
       "path": "extension/edge/capture-policy.mjs",
@@ -280,24 +285,29 @@
       "sha256": "c1fdf5247f31ea15a85b8b0934abb12a2802786278eb7c9663653db5e2feca92"
     },
     {
+      "path": "extension/edge/integration-monitor.mjs",
+      "bytes": 2983,
+      "sha256": "3f9ad9cb604153dbd91e414786bacf14c925668c2593e57a7f74dbaeec370170"
+    },
+    {
       "path": "extension/edge/manifest.json",
-      "bytes": 863,
-      "sha256": "846dd17484a3343c1befd1407ba96eb95f8a0d03b42aca8cdec69f6cb8a7507b"
+      "bytes": 886,
+      "sha256": "0c53fa529bf4f74cf9c9846267c932cbca0e5edeefb273c68273d09daa782c31"
     },
     {
       "path": "extension/edge/popup.html",
-      "bytes": 1803,
-      "sha256": "474b7ded49239fcd4282ecaa196f45dd45e731e70b8fa9d9f15840da34ba2622"
+      "bytes": 3878,
+      "sha256": "1412a82e42e601bb196159cfda9250f8634079332e9ed485bbc3286f15cb825b"
     },
     {
       "path": "extension/edge/popup.js",
-      "bytes": 3102,
-      "sha256": "363ee358987d27baa9209ec77db5a1d4b7a2bd9cdab23b303d644ad60dfbe81a"
+      "bytes": 9310,
+      "sha256": "1968c3f4bedc894c703fee1bdb73c7c421a3f8b7d2cee21e68f30fd8d536bb75"
     },
     {
       "path": "extension/edge/takeover.mjs",
-      "bytes": 8541,
-      "sha256": "8da1eddd5df4d6ca4ce0e695c887792ea061cf5233082a1e99271d3e41069aa4"
+      "bytes": 9510,
+      "sha256": "e39ebce923199b51c5a30b85873041a601cb74822a361cc4351e53e3cff44ec9"
     },
     {
       "path": "extension/edge/video-overlay.js",
@@ -345,14 +355,19 @@
       "sha256": "bb14403c99188d252606c5d9a58230ce76b851624a5b055d83c599ce55b768bf"
     },
     {
+      "path": "extension/integration-monitor.test.mjs",
+      "bytes": 3080,
+      "sha256": "601405eb6bf300dc860cad009d1c46f1588b89754111880391c8a3879faa881a"
+    },
+    {
       "path": "extension/mv3.test.mjs",
       "bytes": 9097,
       "sha256": "d7baaea112aefbf2b162af6fa7e0c4fb6d617a52e6a443d5ec41b6756d56dc91"
     },
     {
       "path": "extension/mv3/background.js",
-      "bytes": 10584,
-      "sha256": "53f2ae4c0363b4353b9d239a11f5814d48ceac72fba42a7044a69ba8690fdc52"
+      "bytes": 12329,
+      "sha256": "e55a3e65f05e560ce8f10a8145985fad26ef693edf1bba4386229671d4a3ff80"
     },
     {
       "path": "extension/mv3/capture-policy.mjs",
@@ -370,24 +385,29 @@
       "sha256": "c1fdf5247f31ea15a85b8b0934abb12a2802786278eb7c9663653db5e2feca92"
     },
     {
+      "path": "extension/mv3/integration-monitor.mjs",
+      "bytes": 2983,
+      "sha256": "3f9ad9cb604153dbd91e414786bacf14c925668c2593e57a7f74dbaeec370170"
+    },
+    {
       "path": "extension/mv3/manifest.json",
-      "bytes": 873,
-      "sha256": "de99ce776c736a5b4fd1ec47856a1e91c5eaf18821a4610c5466826b0f3ef39a"
+      "bytes": 896,
+      "sha256": "298da7552c9505a15fbddcf791f43c3da623313e8b6f36a459fb14751fc6f47d"
     },
     {
       "path": "extension/mv3/popup.html",
-      "bytes": 1803,
-      "sha256": "474b7ded49239fcd4282ecaa196f45dd45e731e70b8fa9d9f15840da34ba2622"
+      "bytes": 3878,
+      "sha256": "1412a82e42e601bb196159cfda9250f8634079332e9ed485bbc3286f15cb825b"
     },
     {
       "path": "extension/mv3/popup.js",
-      "bytes": 3102,
-      "sha256": "363ee358987d27baa9209ec77db5a1d4b7a2bd9cdab23b303d644ad60dfbe81a"
+      "bytes": 9310,
+      "sha256": "1968c3f4bedc894c703fee1bdb73c7c421a3f8b7d2cee21e68f30fd8d536bb75"
     },
     {
       "path": "extension/mv3/takeover.mjs",
-      "bytes": 8541,
-      "sha256": "8da1eddd5df4d6ca4ce0e695c887792ea061cf5233082a1e99271d3e41069aa4"
+      "bytes": 9510,
+      "sha256": "e39ebce923199b51c5a30b85873041a601cb74822a361cc4351e53e3cff44ec9"
     },
     {
       "path": "extension/mv3/video-overlay.js",
@@ -408,6 +428,11 @@
       "path": "integration/BrowserSessionHost.cs",
       "bytes": 5346,
       "sha256": "c4d6b1f3ced9585d26f9d1844f3f21ab12232c30c0c78d164f079fd679678153"
+    },
+    {
+      "path": "integration/Get-BrowserIntegration.ps1",
+      "bytes": 2768,
+      "sha256": "092bbbdf091e948e0bdb57666c33bcaf96b7b96ce8c187d299aad5c9d21a785c"
     },
     {
       "path": "integration/Inspect-Windows-Only.ps1",
@@ -436,8 +461,8 @@
     },
     {
       "path": "integration/TakeoverLauncher.cs",
-      "bytes": 2373,
-      "sha256": "ec896de30ac395db525dcd9e09af4ab49987b6980ce43aefafa57deb5a6bb5fb"
+      "bytes": 2669,
+      "sha256": "5184449edc42cd58c5bcb57d337e648a680913c03906bf966e1ceed442af78cd"
     },
     {
       "path": "integration/Verify-Bridge-Compile.ps1",
@@ -461,13 +486,13 @@
     },
     {
       "path": "integration/takeover-host.mjs",
-      "bytes": 7517,
-      "sha256": "e6059939955e83e1ea4d8dd9a580de3be9ff1e09b50b4d69bc72e96e1d1782b1"
+      "bytes": 7998,
+      "sha256": "b460a565d8e4898f22d33771986bf68293f5c9f6be45a541571b9f1ee19a26e0"
     },
     {
       "path": "integration/takeover-host.test.mjs",
-      "bytes": 5150,
-      "sha256": "256c7700d50fd9d549579e749c94e2fded272e4b1ab08787f99e1b1096a50051"
+      "bytes": 5424,
+      "sha256": "3cfc5a64559eb925c655a3382036a68c0bc54768f31821899bfbfebb29af203c"
     },
     {
       "path": "nextgen.mjs",
