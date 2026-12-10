@@ -28,36 +28,40 @@ export function matchIdentity(item,observations,now=Date.now()){
 export class TakeoverCoordinator {
  constructor(api,{readyTimeoutMs=12000,progressTimeoutMs=90000}={}){
   this.api=api;this.readyTimeoutMs=readyTimeoutMs;this.progressTimeoutMs=progressTimeoutMs;
-  this.active=new Map();this.observed=[];this.busy=new Set();
+  this.active=new Map();this.observed=[];this.busy=new Set();this.optedOut=new Set();
  }
  observe(event){const now=Date.now(),v=observedIdentity(event,now);this.observed=this.observed.filter(x=>now-x.at<TTL).slice(-199);if(v)this.observed.push(v);}
  async publish(id,state,extra={}){
   try{await this.api.storage.session.set({['takeover_status_'+id]:{state,...extra,at:Date.now()}})}catch{}
  }
  async lookup(id){const [item]=await this.api.downloads.search({id});return item;}
- async resume(id){
-  try{const item=await this.lookup(id);if(item?.state==='in_progress'&&item.paused)await this.api.downloads.resume(id);return true;}catch{return false;}
+ async resume(id,startTime){
+  try{const item=await this.lookup(id);if(!item||item.startTime!==startTime)return true;
+    if(item.state==='in_progress'&&item.paused)await this.api.downloads.resume(id);return true;}catch{return false;}
  }
  async recover(){
   const all=await this.api.storage.local.get(null);
   for(const [key,record] of Object.entries(all)){
    if(!/^takeover_lease_\d+$/.test(key)||!record||!Number.isSafeInteger(record.id)||this.active.has(record.id)||this.busy.has(record.id))continue;
    // A dead worker must never leave a download paused. No URL or credentials persisted.
-   if(await this.resume(record.id)){await this.api.storage.local.remove(key);await this.publish(record.id,'browser-fallback');}
+   if(await this.resume(record.id,record.startTime)){await this.api.storage.local.remove(key);await this.publish(record.id,'browser-fallback');}
   }
  }
- async start(id){
+ async start(id,{manual=false}={}){
+  if(manual)this.optedOut.delete(id);
+  if(this.optedOut.has(id))return {ok:false,state:'browser-fallback'};
   if(this.active.has(id)||this.busy.has(id))return {ok:true,state:'pending'};
   this.busy.add(id);
   try{
    const item=await this.lookup(id);
    if(item?.state==='complete'){await this.publish(id,'browser-complete');return {ok:true,state:'browser-complete'};}
+   if(this.optedOut.has(id))return {ok:false,state:'browser-fallback'};
    const identity=matchIdentity(item,this.observed);
    if(!identity||!this.api.runtime.connectNative){await this.publish(id,'browser-fallback');return {ok:false,state:'browser-fallback'};}
    const token=crypto.randomUUID();
    let port;
    try{port=this.api.runtime.connectNative(TAKEOVER_HOST);}catch{await this.publish(id,'browser-fallback');return {ok:false,state:'browser-fallback'};}
-   const record={id,token,identity,port,phase:'checking',timer:null,chain:Promise.resolve(),stopRequested:false};
+   const record={id,token,identity,startTime:item.startTime,port,phase:'checking',timer:null,chain:Promise.resolve(),stopRequested:false};
    this.active.set(id,record);
    const enqueue=fn=>{record.chain=record.chain.then(fn).catch(()=>this.fail(record));return record.chain;};
    port.onMessage.addListener(msg=>enqueue(()=>this.message(record,msg)));
@@ -76,14 +80,14 @@ export class TakeoverCoordinator {
   if(m.state==='ready'&&r.phase==='checking'){
    if(m.bytes!==r.identity.bytes||m.etag!==r.identity.etag)return this.fail(r);
    const item=await this.lookup(r.id);
-   if(!matchIdentity(item,[r.identity])||item.state!=='in_progress'||item.paused)return this.fail(r);
+   if(!matchIdentity(item,[r.identity])||item.startTime!==r.startTime||item.state!=='in_progress'||item.paused)return this.fail(r);
    // Record recovery obligation BEFORE touching browser pause state.
-   await this.api.storage.local.set({['takeover_lease_'+r.id]:{id:r.id,at:Date.now()}});
+   await this.api.storage.local.set({['takeover_lease_'+r.id]:{id:r.id,startTime:r.startTime,at:Date.now()}});
    r.phase='pausing';
    if(r.stopRequested)return this.fail(r);
    await this.api.downloads.pause(r.id);
    const paused=await this.lookup(r.id);
-   if(!paused||paused.state!=='in_progress'||!paused.paused||paused.danger!=='safe'||r.stopRequested)return this.fail(r);
+   if(!paused||paused.startTime!==r.startTime||paused.state!=='in_progress'||!paused.paused||paused.danger!=='safe'||r.stopRequested)return this.fail(r);
    r.phase='transferring';this.arm(r,this.progressTimeoutMs);
    await this.publish(r.id,'transferring',{bytes:0,totalBytes:r.identity.bytes});
    r.port.postMessage({schema:1,action:'start',token:r.token});return;
@@ -97,7 +101,7 @@ export class TakeoverCoordinator {
    if(m.verified!==true||m.bytes!==r.identity.bytes||m.etag!==r.identity.etag||
      !/^[a-f0-9]{64}$/.test(m.sha256||'')||typeof m.filename!=='string'||!m.filename||r.stopRequested)return this.fail(r);
    const item=await this.lookup(r.id);
-   if(!item||item.state!=='in_progress'||!item.paused||item.danger!=='safe')return this.fail(r);
+   if(!item||item.startTime!==r.startTime||item.state!=='in_progress'||!item.paused||item.danger!=='safe')return this.fail(r);
    // The native target is a distinct path. No completed browser file is removed.
    await this.api.downloads.cancel(r.id);
    await this.publish(r.id,'complete',{bytes:m.bytes,totalBytes:m.bytes,filename:m.filename,sha256:m.sha256});
@@ -116,14 +120,16 @@ export class TakeoverCoordinator {
   clearTimeout(r.timer);
   try{r.port.postMessage({schema:1,action:'abort',token:r.token})}catch{}
   const wasPaused=['pausing','transferring'].includes(r.phase);
-  const recovered=!wasPaused||await this.resume(r.id);
+  const recovered=!wasPaused||await this.resume(r.id,r.startTime);
   await this.publish(r.id,recovered?'browser-fallback':'resume-needed');
   await this.finish(r,recovered);
  }
  async stop(id){
+  this.optedOut.add(id);
+  if(this.optedOut.size>1000)this.optedOut.delete(this.optedOut.values().next().value);
   const r=this.active.get(id);
   if(r){r.stopRequested=true;r.chain=r.chain.then(()=>this.fail(r));await r.chain;}
-  else if(this.busy.has(id))return {ok:false,state:'pending'};
+  else if(this.busy.has(id))return {ok:true,state:'browser-fallback'};
   return {ok:true,state:'browser-fallback'};
  }
 }
