@@ -125,7 +125,7 @@ function updateMedia(event){
   if((generation.get(id)||0)!==epoch)return;
   await chrome.storage.session.set({[key]:urls,[metadataKey]:metadata});
   if(chrome.action?.setBadgeText)await chrome.action.setBadgeText({tabId:id,text:String(urls.length)}).catch(()=>{});
-  if(chrome.tabs.sendMessage)await chrome.tabs.sendMessage(id,{type:'dx-media-update',urls,metadata}).catch(()=>{});
+  if(chrome.tabs.sendMessage)await chrome.tabs.sendMessage(id,{type:'dx-media-update',urls,metadata},{frameId:0}).catch(()=>{});
  });
  mediaQueues.set(id,pending);return pending.finally(()=>{if(mediaQueues.get(id)===pending)mediaQueues.delete(id);});
 }
@@ -173,9 +173,10 @@ chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
     })().then(respond).catch(()=>respond({ok:false}));return true;
   }
   if(message?.type==='capture'||message?.type==='video'){
-    transmit(message.url,message.type,'popup-or-overlay').then(respond);return true;
+    (async()=>{const settings=await getSettings();if(_sender?.tab?.incognito||(_sender?.tab?.url&&excluded(_sender.tab.url,settings))||(_sender?.tab&&httpURL(_sender.url)&&excluded(_sender.url,settings)))return {ok:false};return transmit(message.url,message.type,'popup-or-overlay');})().then(respond).catch(()=>respond({ok:false}));return true;
   }
   if(message?.type==='media'){
+    if(_sender?.tab&&_sender.frameId>0){respond({urls:[],metadata:[]});return false;}
     const id=_sender?.tab?.id??message.tabId;
     if(!Number.isInteger(id)||id<0){respond({urls:[]});return false;}
     Promise.all([chrome.storage.session.get('media_'+id),chrome.storage.session.get('media_meta_'+id)]).then(([v,m])=>respond({urls:v['media_'+id]??[],metadata:m['media_meta_'+id]??[]})).catch(()=>respond({urls:[],metadata:[]}));return true;
