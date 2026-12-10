@@ -326,12 +326,14 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
       let firstError;
       const worker = async workerId => {
         while (!combined.aborted) {
-          const indexes = queue.claim(workerId);
+          let indexes;
+          try { indexes = dynamic ? await queue.next(workerId,combined) : queue.claim(workerId); }
+          catch(err){ if(!firstError)firstError=err;controller.abort();break; }
           if (!indexes) break;
           const end = Math.min(source.size - 1, (indexes.at(-1)+1)*chunkBytes - 1);
           try {
             for (let attempt = 0; attempt <= o.retries; attempt++) {
-              let lease = false;
+              let lease = false, yielded = false;
               try {
                 await gate.acquire(combined); lease = true;
                 const first = indexes.find(i=>!manifest.done[i]);
@@ -357,7 +359,7 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
                   res.stream.resume(); throw new Error('SOURCE_CHANGED: ETag changed during transfer');
                 }
                 let position=start,block=first,blockHasher=crypto.createHash('sha256');
-                for await(const buffer of res.stream){
+                readRange: for await(const buffer of res.stream){
                   if(combined.aborted)throw new Error('Canceled');
                   if(position+buffer.length>end+1)throw new Error('Response larger than Content-Range');
                   await limiter.wait(buffer.length,combined);
@@ -385,14 +387,23 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
                       savedBytes+=len;transferredThisRun+=len;
                       emit('progress',{chunk:block});
                       block++;blockHasher=crypto.createHash('sha256');
+                      if(dynamic&&!combined.aborted&&queue.releaseTail(workerId,indexes.filter(i=>i>=block),performance.now()-requestStarted)){
+                        yielded=true;
+                        queue.record(workerId,position-start,performance.now()-requestStarted);
+                        onProgress({state:'segmentation',type:'tail-reassigned',worker:workerId,start:position,end,blocks:indexes.at(-1)-block+1});
+                        // Iterator exit closes the old HTTP response before this worker claims more work.
+                        break readRange;
+                      }
                     }
                   }
                 }
+                if(yielded){gate.success();break;}
                 if(position!==end+1)throw new Error('Unexpected end of ranged response');
                 queue.record(workerId,end-start+1,performance.now()-requestStarted);
                 gate.success();
                 break;
               } catch (err) {
+                if(yielded&&!combined.aborted)break; // tail ownership has already moved; never retry it
                 if (err.retryable || ['ECONNRESET', 'ETIMEDOUT', 'EPIPE'].includes(err.code))
                   gate.throttle(err.retryAfterMs ?? 200 * (2 ** attempt), { status: err.status });
                 if (combined.aborted || attempt === o.retries || err.message.startsWith('SOURCE_CHANGED') ||
@@ -407,7 +418,7 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
             if (!firstError) firstError = err;
             controller.abort();
             break;
-          }
+          } finally { if(dynamic)queue.finish(workerId); }
         }
       };
       await Promise.all(Array.from({ length: Math.min(o.concurrency, chunks) }, (_,id) => worker(id)));
