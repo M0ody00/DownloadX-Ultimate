@@ -100,7 +100,7 @@ chrome.downloads.onCreated.addListener(async item=>{
     const settings=await getSettings();
     const decision=captureDecision(item,settings);
     const url=item.finalUrl||item.url;
-    if(settings.autoCapture===false||excluded(url,settings)||(!decision.capture&&!settings.captureAllFiles)||!guard.shouldCapture(item.id))return;
+    if(settings.autoCapture===false||excluded(url,settings)||(httpURL(item.referrer)&&excluded(item.referrer,settings))||(!decision.capture&&!settings.captureAllFiles)||!guard.shouldCapture(item.id))return;
     if(settings.downloadDialog!==false&&chrome.windows?.create){
       await showDownloadDialog(item);
       if(settings.autoTakeover!==false&&chrome.runtime.connectNative)await takeover.start(item.id,{waitForIdentity:true});
@@ -119,7 +119,7 @@ function updateMedia(event){
  const id=event.tabId,epoch=generation.get(id)||0;
  const pending=(mediaQueues.get(id)||Promise.resolve()).catch(()=>{}).then(async()=>{
   const settings=await getSettings();
-  if(excluded(event.url,settings)||(generation.get(id)||0)!==epoch)return;
+  if(excluded(event.url,settings)||(httpURL(event.initiator)&&excluded(event.initiator,settings))||(generation.get(id)||0)!==epoch)return;
   const key='media_'+id,saved=await chrome.storage.session.get(key);
   const previous=saved[key]??[],urls=[event.url,...previous.filter(u=>u!==event.url)].slice(0,30);
   if((generation.get(id)||0)!==epoch)return;
@@ -174,8 +174,9 @@ chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
     if(!validSender||!Number.isSafeInteger(id)){respond({ok:false});return false;}
     (async()=>{const [item]=await chrome.downloads.search({id});const settings=await getSettings();
       const url=item?.finalUrl||item?.url;
-      if(!item||item.incognito||excluded(url,settings))return {ok:false};
+      if(!item||item.incognito)return {ok:false};
       if(message.type==='download-dialog-browser')return takeover.stop(id);
+      if(excluded(url,settings)||(httpURL(item.referrer)&&excluded(item.referrer,settings)))return {ok:false};
       return takeover.start(id,{manual:true});
     })().then(respond).catch(()=>respond({ok:false}));return true;
   }
