@@ -9,7 +9,9 @@ export class DynamicRangeQueue {
  claim(worker){
   if(!this.pending.length)return null;
   const rate=this.samples.get(worker)||0;
-  const target=rate?Math.max(1,Math.round(rate*0.8/this.blockBytes)):1;
+  // After the first measured block, batch at least three blocks when the queue permits.
+  // Slow HDD checkpoint latency must not collapse dynamic mode into one-block requests.
+  const target=rate?Math.max(3,Math.round(rate*0.8/this.blockBytes)):1;
   // Keep enough independent work available for the other workers.
   const budget=Math.max(1,Math.ceil(this.pending.length/this.maxWorkers));
   const count=Math.min(this.maxSpanBlocks,target,budget,this.pending.length);
