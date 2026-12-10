@@ -170,13 +170,22 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
    await cdp.send('Runtime.evaluate',{expression:`(()=>{const a=document.createElement('a');a.download=${JSON.stringify(takeoverName)};a.href=${JSON.stringify('/'+takeoverName)};document.body.append(a);a.click();})()`,returnByValue:true},session);
    let completed=null,observed=null;
    for(let tries=0;tries<180;tries++){
-    const r=await cdp.send('Runtime.evaluate',{expression:`(async()=>{const items=await chrome.downloads.search({});const item=items.find(i=>i.url.endsWith(${JSON.stringify('/'+takeoverName)}));if(!item)return null;const key='takeover_status_'+item.id;return {item:{id:item.id,state:item.state,paused:item.paused,danger:item.danger,totalBytes:item.totalBytes},record:(await chrome.storage.session.get(key))[key]||null};})()`,awaitPromise:true,returnByValue:true},workerSession);
+    const r=await cdp.send('Runtime.evaluate',{expression:`(async()=>{const items=await chrome.downloads.search({});const item=items.find(i=>i.url.endsWith(${JSON.stringify('/'+takeoverName)}));if(!item)return null;const key='takeover_status_'+item.id;return {item:{id:item.id,state:item.state,paused:item.paused,danger:item.danger,error:item.error||null,totalBytes:item.totalBytes},record:(await chrome.storage.session.get(key))[key]||null};})()`,awaitPromise:true,returnByValue:true},workerSession);
     observed=r.result?.value||null;if(observed?.record?.state==='complete'){completed=observed;break;}
     if(observed?.record?.state==='browser-fallback'&&observed.item.state==='complete')break;
     await delay(200);
    }
    if(!completed)throw Error('REAL_NATIVE_TAKEOVER_NOT_CONFIRMED '+JSON.stringify(observed));
-   if(completed.item.state!=='interrupted'||completed.item.paused)throw Error('BROWSER_ORIGINAL_NOT_CANCELLED_AFTER_VERIFIED_COMPLETION');
+   // Chrome publishes the final cancellation delta asynchronously. Its paused flag may
+   // remain set on an interrupted item; only USER_CANCELED and interrupted prove termination.
+   let canceled=null;
+   for(let tries=0;tries<50;tries++){
+    const result=await cdp.send('Runtime.evaluate',{expression:`(async()=>{const [i]=await chrome.downloads.search({id:${completed.item.id}});return i?{state:i.state,error:i.error||null,paused:i.paused}:null})()`,awaitPromise:true,returnByValue:true},workerSession);
+    canceled=result.result?.value;
+    if(canceled?.state==='interrupted'&&canceled.error==='USER_CANCELED')break;
+    await delay(100);
+   }
+   if(canceled?.state!=='interrupted'||canceled.error!=='USER_CANCELED')throw Error('BROWSER_ORIGINAL_NOT_CANCELLED_AFTER_VERIFIED_COMPLETION '+JSON.stringify(canceled));
    const nativeBytes=await fs.readFile(completed.record.filename);
    if(!nativeBytes.equals(takeoverContent)||completed.record.sha256!==crypto.createHash('sha256').update(takeoverContent).digest('hex'))throw Error('NATIVE_TAKEOVER_FILE_INTEGRITY');
    if(fsSync.existsSync(path.join(downloads,takeoverName)))throw Error('DUPLICATE_BROWSER_FILE');
