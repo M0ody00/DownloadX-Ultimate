@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "DownloadX NextGen — Firefox (staging)",
+  "description": "Safe browser download handoff, without credential interception or DRM bypass.",
+  "version": "0.3.0",
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "action": {
+    "default_title": "DownloadX NextGen",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "video-overlay.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "downloadx-nextgen@ahmednasr.local",
+      "strict_min_version": "128.0"
+    }
+  },
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "nativeMessaging",
+    "storage",
+    "tabs",
+    "webRequest"
+  ]
+}

@@ -1,0 +1,77 @@
+/* Firefox MV3 event-page candidate. No raw cookies/Authorization or DRM interception. */
+(() => {
+  'use strict';
+  const HOST = 'com.downloadx.host';
+  const MIME = /^(video\/|audio\/|application\/(?:zip|pdf|octet-stream|x-7z-compressed|x-rar-compressed))/i;
+  const EXT = /\.(?:zip|rar|7z|iso|exe|msi|apk|pdf|docx?|xlsx?|pptx?|mp4|mkv|mov|avi|webm|mp3|m4a|flac|m3u8|mpd)(?:[?#]|$)/i;
+  const MEDIA = /\.(?:m3u8|mpd|mp4|webm|mkv|mov|ts|m4a|mp3|wav|flac)(?:[?#]|$)/i;
+  const titles={ar:{link:'تنزيل الرابط باستخدام DownloadX',video:'تنزيل الفيديو باستخدام DownloadX'},
+    en:{link:'Download link with DownloadX',video:'Download video with DownloadX'}};
+  const recent=new Map();
+  const mediaByTab=new Map();
+  async function settings(){return {...{autoCapture:true,excludedHosts:[],language:'ar'},
+    ...await browser.storage.local.get(['autoCapture','excludedHosts','language'])};}
+  function valid(url){
+    try{const parsed=new URL(url);return ['https:','http:'].includes(parsed.protocol)&&
+      !parsed.username&&!parsed.password&&url.length<=16000;}catch{return false;}
+  }
+  function excluded(url,list){
+    const hostname=new URL(url).hostname.toLowerCase();
+    return (Array.isArray(list)?list:[]).some(raw=>{
+      const suffix=String(raw).toLowerCase().trim();
+      return suffix===hostname || (suffix.startsWith('.')&&hostname.endsWith(suffix));
+    });
+  }
+  async function native(url,type='capture',source='manual'){
+    if(!valid(url))return {ok:false,message:'Invalid HTTP(S) link'};
+    const opt=await settings();
+    if(excluded(url,opt.excludedHosts))return {ok:false,message:'Website excluded'};
+    try{return await browser.runtime.sendNativeMessage(HOST,{type,url,source})||{ok:false,message:'No native host response'};}
+    catch(e){console.warn('DownloadX Firefox handoff unavailable; browser download preserved.');
+      return {ok:false,message:String(e.message).slice(0,150)};}
+  }
+  async function createMenus(){
+    const opt=await settings(),label=titles[opt.language==='en'?'en':'ar'];
+    await browser.contextMenus.removeAll();
+    browser.contextMenus.create({id:'downloadx-link',title:label.link,contexts:['link']});
+    browser.contextMenus.create({id:'downloadx-video',title:label.video,contexts:['video','audio']});
+  }
+  browser.runtime.onInstalled.addListener(()=>{createMenus().catch(()=>{});});
+  browser.runtime.onStartup?.addListener(()=>{createMenus().catch(()=>{});});
+  browser.storage.onChanged.addListener((changes,area)=>{
+    if(area!=='local'||!changes.language)return;
+    const label=titles[changes.language.newValue==='en'?'en':'ar'];
+    browser.contextMenus.update('downloadx-link',{title:label.link}).catch(()=>{});
+    browser.contextMenus.update('downloadx-video',{title:label.video}).catch(()=>{});
+  });
+  browser.contextMenus.onClicked.addListener(info=>{
+    const url=info.linkUrl||info.srcUrl;
+    void native(url,info.menuItemId==='downloadx-video'?'video':'capture','firefox-context');
+  });
+  browser.downloads.onCreated.addListener(async item=>{
+    try{
+      const url=item.finalUrl||item.url;
+      if(!valid(url)||!(EXT.test(url)||EXT.test(item.filename||'')||MIME.test(item.mime||'')))return;
+      const opt=await settings();
+      if(opt.autoCapture===false||excluded(url,opt.excludedHosts))return;
+      const now=Date.now();
+      for(const [id,stamp] of recent)if(now-stamp>60000)recent.delete(id);
+      if(recent.has(item.id))return;
+      recent.set(item.id,now);if(recent.size>500)recent.delete(recent.keys().next().value);
+      await native(url,'capture','firefox-auto');
+      // Original browser transfer NEVER canceled upon queue acknowledgement.
+    }catch{console.warn('Firefox download preserved; handoff skipped.');}
+  });
+  browser.webRequest.onCompleted.addListener(evt=>{
+    if(evt.tabId<0||!valid(evt.url)||!MEDIA.test(evt.url))return;
+    const old=mediaByTab.get(evt.tabId)||[];
+    mediaByTab.set(evt.tabId,[evt.url,...old.filter(u=>u!==evt.url)].slice(0,30));
+    if(mediaByTab.size>60)mediaByTab.delete(mediaByTab.keys().next().value);
+  },{urls:['http://*/*','https://*/*']});
+  browser.tabs.onRemoved.addListener(tabId=>mediaByTab.delete(tabId));
+  browser.runtime.onMessage.addListener(async message=>{
+    if(message?.type==='capture'||message?.type==='video')return native(message.url,message.type,'firefox-popup-or-overlay');
+    if(message?.type==='media')return {urls:mediaByTab.get(message.tabId)||[]};
+    return {ok:false,message:'Unsupported message'};
+  });
+})();

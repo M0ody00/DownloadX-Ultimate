@@ -1,0 +1,14 @@
+{
+  "jobs": [
+    {
+      "id": "nightly-demo",
+      "url": "https://example.org/authorized-data.zip",
+      "directory": "C:\\Users\\AHMED\\Downloads",
+      "filename": "authorized-data.zip",
+      "at": "2026-12-15T19:00:00+02:00",
+      "everyMinutes": 1440,
+      "maxRuns": 3,
+      "concurrency": 4
+    }
+  ]
+}

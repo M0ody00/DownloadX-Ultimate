@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "bytes": 33554432,
+  "completedBeforeKill": 2,
+  "completedAfterResume": 32,
+  "downloadRequests": 36,
+  "sha256Verified": true,
+  "os": "linux",
+  "scope": "isolated local process-crash simulation; not Windows power-loss certification"
+}

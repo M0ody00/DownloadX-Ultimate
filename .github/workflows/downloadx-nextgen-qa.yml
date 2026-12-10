@@ -33,7 +33,7 @@ jobs:
           if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
             throw 'MISSING_SOURCE_ZIP: Upload DownloadX-NextGen-v7-CloudQA-Ready.zip to the repository root first.'
           }
-          $expected = '132078b8c19736af0e89e8273be9bc24780c9772a1c51e53d2f4de5df681fc7e'
+          $expected = '518d788997cd9925c64efa6d9b526740df21a999d5448921615c6c643a6219f2'
           $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "SOURCE_PACKAGE_HASH_MISMATCH: expected $expected; got $actual" }
           New-Item -ItemType Directory -Path qa-unpack -Force | Out-Null

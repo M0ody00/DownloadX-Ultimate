@@ -1,0 +1,45 @@
+name: DownloadX NextGen source QA (no install)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "**/*.mjs"
+      - "**/*.js"
+      - "**/*.json"
+      - "**/*.cs"
+      - "**/*.ps1"
+      - ".github/workflows/nextgen-cloud-qa.yml"
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  source-and-windows-bridge:
+    name: ${{ matrix.os }} / Node 22 / offline QA
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run independent tests and manifest integrity checks
+        run: node --test
+      - name: Verify actual worker interruption/recovery
+        run: node qa/crash-resume.e2e.mjs
+      - name: Export evidence-only acceptance status
+        run: node qa/readiness.mjs --json
+      - name: Compile C# Windows bridge (isolated, not installed)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./integration/Verify-Bridge-Compile.ps1
+      - name: Windows host preflight (read only)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./integration/Inspect-Windows-Only.ps1
+# Important: no deployment job. Passing these jobs DOES NOT certify IDM parity.
+# Real-browser capture, user-profile cookies, native app integration, and IDM
+# benchmark run only when explicitly tested on the user's authorized PC.

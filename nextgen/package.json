@@ -1,0 +1,15 @@
+{
+  "name": "downloadx-nextgen-offline-integration-pack",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "description": "NextGen v7 offline package: verified conditional site sync and crash-safe scheduler state; Windows EXE unchanged",
+  "scripts": {
+    "test": "node --test",
+    "test:browser-real": "node extension/chromium-real.e2e.mjs",
+    "test:crash-recovery": "node qa/crash-resume.e2e.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

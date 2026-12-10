@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "package": "DownloadX NextGen v6",
+  "date": "2026-12-10",
+  "installedWindowsVersion": "v0.9.0.0",
+  "windowsIntegrated": false,
+  "testRunner": "Node.js 22.16.0 on Linux isolated environment",
+  "expectedLocalTestCount": 139,
+  "expectedLocalFailures": 0,
+  "additionalEvidence": {
+    "processKillResume32MiB": "passed, SHA256 and 32 MiB exact comparison",
+    "gracefulPauseResume4MiB": "passed in unit suite",
+    "realChromiumBrowser": "blocked by policy: loopback page not accessible",
+    "WindowsCSharpBridgeCompile": "not run, laptop offline",
+    "IDMComparativeBenchmark": "not run, laptop offline"
+  },
+  "scopeNote": "Results reflect only local tests and an isolated process-kill exercise, not 100% functional compatibility."
+}

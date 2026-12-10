@@ -1,0 +1,242 @@
+{
+  "schema": 1,
+  "benchmarkTarget": "Internet Download Manager 6.43 Build 20",
+  "installedBaseline": "DownloadX Ultimate v0.9.0.0",
+  "independentSourcePackage": "DownloadX NextGen v7",
+  "windowsIntegrated": false,
+  "certified100PercentParity": false,
+  "items": [
+    {
+      "id": "http1",
+      "feature": "HTTP/1.1 ranged download and resume",
+      "implementedIn": "offline-v4",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "http2",
+      "feature": "HTTP/2 ALPN multiplexing",
+      "implementedIn": "offline-v4",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "adaptive",
+      "feature": "Congestion-aware adaptive connections and retry back-pressure",
+      "implementedIn": "offline-v4",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "http3",
+      "feature": "HTTP/3 QUIC client",
+      "implementedIn": "none",
+      "offlineTests": false,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "session",
+      "feature": "User-consented browser session handoff and expiring URLs",
+      "implementedIn": "none",
+      "offlineTests": false,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "chrome",
+      "feature": "Chromium browser integration",
+      "implementedIn": "candidate-v4",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "firefox",
+      "feature": "Signed Firefox integration",
+      "implementedIn": "candidate-v4",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "video",
+      "feature": "Video discovery and authorized HLS/DASH extraction",
+      "implementedIn": "candidate-v4",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "scheduler",
+      "feature": "Unattended persistent Windows scheduling",
+      "implementedIn": "candidate-v4",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "mirror",
+      "feature": "Same-origin offline mirroring with CSS dependencies",
+      "implementedIn": "offline-v4",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "site-sync",
+      "feature": "Repeatable incremental full-site synchronization",
+      "implementedIn": "partial-offline-v7-conditional-binary-assets",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "enterprise-proxy",
+      "feature": "PAC and NTLM/Kerberos end-to-end support",
+      "implementedIn": "none",
+      "offlineTests": false,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "socks",
+      "feature": "SOCKS5 proxy with authentication",
+      "implementedIn": "offline-v4",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "security",
+      "feature": "No-overwrite, checkpoint SHA256, token redaction",
+      "implementedIn": "offline-v4",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "arabic",
+      "feature": "Fully localized Arabic/English Windows UI",
+      "implementedIn": "windows-v0.9-partial",
+      "offlineTests": true,
+      "windowsIntegrated": true,
+      "productionCertified": false
+    },
+    {
+      "id": "speed",
+      "feature": "Measured superiority over IDM",
+      "implementedIn": "benchmark-harness-only",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "win11",
+      "feature": "Windows 10 and 11 real-device validation",
+      "implementedIn": "none",
+      "offlineTests": false,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "stress",
+      "feature": "Real 1GB-100GB integrity, power-loss and throttled network test",
+      "implementedIn": "none",
+      "offlineTests": false,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "link-renewal",
+      "feature": "Manually approved same-origin signed URL renewal, validated by strong ETag and size",
+      "implementedIn": "offline-v5",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "mirror-audit",
+      "feature": "Read-only SHA256 verification of mirrored pages, CSS and landing pages",
+      "implementedIn": "offline-v5",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "video-playlist",
+      "feature": "Bounded user-opt-in video playlist, fragments and subtitles planning",
+      "implementedIn": "offline-v5",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "scheduler-retry",
+      "feature": "Bounded same-slot scheduled retries preserving a single checkpoint",
+      "implementedIn": "offline-v5",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "graceful-pause",
+      "feature": "WinForms bridge candidate graceful pause via JSON control; local worker tested",
+      "implementedIn": "offline-v6",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "global-speed",
+      "feature": "Shared bandwidth limit across multiple batch jobs",
+      "implementedIn": "offline-v6",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "snapshot-diff",
+      "feature": "Read-only verified changed/added/removed website snapshot comparison",
+      "implementedIn": "offline-v6",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "crash-resume",
+      "feature": "Local SIGKILL 32 MiB checkpoint recovery and SHA-256",
+      "implementedIn": "offline-v6",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "chromium-real",
+      "feature": "Real isolated Chromium smoke test (environment policy blocked)",
+      "implementedIn": "test-harness-v6",
+      "offlineTests": false,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "conditional-site-assets",
+      "feature": "304 cache revalidation with prior SHA256-verified binary assets and no-overwrite new archive",
+      "implementedIn": "offline-v7",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    },
+    {
+      "id": "durable-scheduler-state",
+      "feature": "Atomic unique scheduler state writes and explicit validation of interrupted state",
+      "implementedIn": "offline-v7",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false
+    }
+  ]
+}

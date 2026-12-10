@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "method": "local-loopback-fixture",
+  "bytes": 67108864,
+  "sourceSha256": "1739a4f7dd516dab3a15eb0cf440c03291dfaed2318540da5e63b831dd24429d",
+  "protocols": [
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1"
+  ],
+  "concurrency": 4,
+  "chunkBytes": 1048576,
+  "variants": {
+    "fixed": {
+      "rounds": [
+        {
+          "seconds": 0.476,
+          "mibps": 134.4632,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.2717,
+          "mibps": 235.5712,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.2634,
+          "mibps": 242.982,
+          "sha256Verified": true
+        }
+      ],
+      "medianMiBps": 235.5712
+    },
+    "adaptive": {
+      "rounds": [
+        {
+          "seconds": 0.2752,
+          "mibps": 232.5458,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.2612,
+          "mibps": 244.9981,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.2625,
+          "mibps": 243.8252,
+          "sha256Verified": true
+        }
+      ],
+      "medianMiBps": 243.8252
+    }
+  },
+  "note": "Both variants use identical chunking and fixture. Localhost is NOT an IDM speed comparison.",
+  "provenanceNote": "Executed 2026-12-10 on local loopback 64MiB x three per policy, identical bytes/chunks. Does NOT compare against IDM or a real network."
+}

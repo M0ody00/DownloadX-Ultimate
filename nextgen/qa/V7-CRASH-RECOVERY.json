@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "version": "v7",
+  "passed": true,
+  "os": "linux",
+  "bytes": 33554432,
+  "sha256Verified": true,
+  "completedBeforeKill": 2,
+  "completedAfterResume": 32,
+  "scope": "forced worker-process termination on an isolated local fixture; not a physical Windows power loss"
+}

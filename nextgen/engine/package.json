@@ -1,0 +1,14 @@
+{
+  "name": "downloadx-nextgen-engine",
+  "version": "0.7.0",
+  "type": "module",
+  "private": true,
+  "description": "Staged adaptive HTTP/1.1/HTTP/2 segmented worker with verified proxy support",
+  "scripts": {
+    "test": "node --test",
+    "start": "node cli.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "url": "https://example.org/authorized-file.zip",
+  "output": "C:\\Users\\AHMED\\Downloads\\authorized-file.zip",
+  "concurrency": 6,
+  "chunkBytes": 2097152,
+  "retries": 3,
+  "allowHttp2": true,
+  "speedLimitKBps": 0,
+  "headers": {}
+}

@@ -1,0 +1,7 @@
+{
+  "name": "com.downloadx.host",
+  "description": "DownloadX Native Messaging Host (example only)",
+  "path": "REPLACE_WITH_ABSOLUTE_PATH_TO_DownloadX.NativeHost.exe",
+  "type": "stdio",
+  "allowed_extensions": ["downloadx-nextgen@ahmednasr.local"]
+}

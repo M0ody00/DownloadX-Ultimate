@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "method": "local-loopback-fixture",
+  "bytes": 8388608,
+  "sourceSha256": "48e4d7dc7f1f9eb63831c4447446f61df31d93e6ed14a9f9d6c9fd81d23239d3",
+  "protocols": [
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1",
+    "HTTP/1.1"
+  ],
+  "concurrency": 4,
+  "chunkBytes": 1048576,
+  "variants": {
+    "fixed": {
+      "rounds": [
+        {
+          "seconds": 0.0914,
+          "mibps": 87.5003,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.0798,
+          "mibps": 100.2694,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.0531,
+          "mibps": 150.6304,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.0519,
+          "mibps": 154.2229,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.048,
+          "mibps": 166.717,
+          "sha256Verified": true
+        }
+      ],
+      "medianMiBps": 150.6304
+    },
+    "adaptive": {
+      "rounds": [
+        {
+          "seconds": 0.0458,
+          "mibps": 174.6371,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.0523,
+          "mibps": 152.9578,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.0609,
+          "mibps": 131.3116,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.052,
+          "mibps": 153.8366,
+          "sha256Verified": true
+        },
+        {
+          "seconds": 0.0425,
+          "mibps": 188.3537,
+          "sha256Verified": true
+        }
+      ],
+      "medianMiBps": 153.8366
+    }
+  },
+  "note": "Both variants use identical chunking and fixture. Localhost is NOT an IDM speed comparison."
+}
