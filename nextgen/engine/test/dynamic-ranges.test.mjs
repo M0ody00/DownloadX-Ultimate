@@ -45,7 +45,7 @@ test('idle worker receives a live slow range tail after the durable block bounda
   if(r)h['content-range']='bytes '+a+'-'+b+'/'+data.length;
   res.writeHead(r?206:200,h);
   if(req.method==='HEAD'){res.end();return;}
-  if(r&&!slow&&b-a+1>=5*block){
+  if(r&&!slow&&b-a+1>=3*block){
    slow=true;slowStart=a/block;slowEnd=Math.floor(b/block);let pos=a,timer;
    res.flushHeaders();
    // Gate the first slow block on actual durable completion of all other work.
