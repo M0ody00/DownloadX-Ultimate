@@ -69,7 +69,7 @@ jobs:
           node qa/real-media.e2e.mjs
       - name: Benchmark editable source with verified file hashes
         working-directory: nextgen
-        run: node benchmark/bench-cli.mjs --bytes=8388608 --rounds=5 --workers=4
+        run: node benchmark/bench-cli.mjs --bytes=8388608 --rounds=5 --workers=4 --dynamic=true
       - name: Exercise forced termination and resume
         working-directory: nextgen
         run: node qa/crash-resume.e2e.mjs
