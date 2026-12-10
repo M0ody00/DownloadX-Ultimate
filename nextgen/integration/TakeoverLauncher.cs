@@ -29,7 +29,7 @@ namespace DownloadXDesktop {
     if(!child.Start())return 5;
     var running=child;
     var stdin=new Thread(delegate(){
-     try{Console.OpenStandardInput().CopyTo(running.StandardInput.BaseStream);}
+     try{var source=Console.OpenStandardInput();var dest=running.StandardInput.BaseStream;byte[] block=new byte[16384];int n;while((n=source.Read(block,0,block.Length))>0){dest.Write(block,0,n);dest.Flush();}}
      catch{}finally{try{running.StandardInput.Close();}catch{}}
     });stdin.IsBackground=true;stdin.Start();
     var stderr=new Thread(delegate(){try{running.StandardError.BaseStream.CopyTo(Stream.Null);}catch{}});
