@@ -51,6 +51,8 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
  await fs.cp(path.join(extensionDirectory,'..','..','engine'),path.join(staged,'engine'),{recursive:true});
  await fs.copyFile(path.join(extensionDirectory,'..','..','integration','takeover-host.mjs'),path.join(staged,'integration','takeover-host.mjs'));
  await fs.writeFile(path.join(nativeRoot,'portable.flag'),'');
+ const sessionName='DownloadX-session-QA.txt',sessionData=Buffer.alloc(512*1024,0x41);
+ let sessionAuthorized=0,sessionRejected=0;
  const config=path.join(temp,'config');await fs.mkdir(config,{recursive:true});
  const server=http.createServer((req,res)=>{
   if(req.url==='/'){
@@ -58,6 +60,17 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
    res.end('<html><body><video id="video" controls preload="none" src="/sample.mp4" style="display:block;width:480px;height:270px"></video><a id="download" download="'+filename+'" href="/'+filename+'">Download</a></body></html>');return;
   }
   if(req.url==='/embedded-player'){res.writeHead(200,{'content-type':'text/html'});res.end('<html><body><video controls preload="none" src="/embedded.mp4" style="display:block;width:240px;height:130px"></video></body></html>');return;}
+  if(req.url==='/fixture-login'){
+   res.writeHead(200,{'content-type':'text/html','set-cookie':'dx_fixture=authorized; Path=/; HttpOnly; SameSite=Strict'});
+   res.end('<html><body><a id="session-link" download="'+sessionName+'" href="/'+sessionName+'?ticket=fixture">Authenticated fixture</a></body></html>');return;
+  }
+  if(req.url==='/'+sessionName+'?ticket=fixture'){
+   if(!String(req.headers.cookie||'').split(/;\s*/).includes('dx_fixture=authorized')){sessionRejected++;res.writeHead(403,{'content-length':'0'});res.end();return;}
+   sessionAuthorized++;
+   res.writeHead(200,{'content-type':'text/plain','content-length':sessionData.length,etag:'"dx-session-fixture"','content-disposition':'attachment; filename="'+sessionName+'"'});
+   let cursor=0;const paced=setInterval(()=>{if(res.destroyed||cursor>=sessionData.length){clearInterval(paced);if(!res.destroyed)res.end();return;}const stop=Math.min(cursor+8192,sessionData.length);res.write(sessionData.subarray(cursor,stop));cursor=stop;},60);
+   res.on('close',()=>clearInterval(paced));return;
+  }
   if(req.url==='/'+takeoverName){
    const range=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range||'');
    const start=range?Number(range[1]):0,end=range?Number(range[2]):takeoverContent.length-1;
@@ -193,8 +206,20 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
    const nativeBytes=await fs.readFile(completed.record.filename);
    if(!nativeBytes.equals(takeoverContent)||completed.record.sha256!==crypto.createHash('sha256').update(takeoverContent).digest('hex'))throw Error('NATIVE_TAKEOVER_FILE_INTEGRITY');
    if(fsSync.existsSync(path.join(downloads,takeoverName)))throw Error('DUPLICATE_BROWSER_FILE');
+   await cdp.send('Page.navigate',{url:'http://127.0.0.1:'+port+'/fixture-login'},session);
+   await until("!!document.querySelector('#session-link')",'SESSION_FIXTURE_LOGIN_MISSING');
+   await cdp.send('Runtime.evaluate',{expression:"document.querySelector('#session-link').click()",userGesture:true},session);
+   let sessionDone=false;
+   for(let i=0;i<150;i++){
+    try{if((await fs.stat(path.join(downloads,sessionName))).size===sessionData.length){sessionDone=true;break;}}catch{}
+    await delay(100);
+   }
+   if(!sessionDone||!(await fs.readFile(path.join(downloads,sessionName))).equals(sessionData)||sessionAuthorized<1||sessionRejected<1)throw Error('AUTHENTICATED_BROWSER_FALLBACK_NOT_VERIFIED '+JSON.stringify({sessionDone,sessionAuthorized,sessionRejected}));
+   const state=await cdp.send('Runtime.evaluate',{expression:`(async()=>{const items=await chrome.downloads.search({});const item=items.find(i=>i.url.includes(${JSON.stringify('/'+sessionName+'?')}));if(!item)return null;const k='takeover_status_'+item.id;return {state:item.state,record:(await chrome.storage.session.get(k))[k]||null};})()`,awaitPromise:true,returnByValue:true},workerSession);
+   if(state.result?.value?.state!=='complete'||state.result?.value?.record?.state!=='browser-fallback'||JSON.stringify(state.result.value).includes('ticket='))throw Error('SESSION_FALLBACK_STATE_NOT_VERIFIED');
+
   }
-  return {passed:process.platform==='linux'?6:5,downloadPreserved:true,autoVideoButton:true,dynamicAudioButton:true,embeddedVideoButton:true,downloadFileInfoDialog:true,nativeTakeoverVerified:process.platform==='linux',integrationDashboardVerified:process.platform==='linux',bytes:disk.length,
+  return {passed:process.platform==='linux'?6:5,downloadPreserved:true,autoVideoButton:true,dynamicAudioButton:true,embeddedVideoButton:true,downloadFileInfoDialog:true,nativeTakeoverVerified:process.platform==='linux',authenticatedBrowserFallbackVerified:process.platform==='linux',integrationDashboardVerified:process.platform==='linux',bytes:disk.length,
    extensionTargets:extensionTarget.map(x=>x.type),
    chromiumBinary:chromium,profilesIsolated:true,
    note:'Real Chrome tested automatic video/audio overlay and file-info popup; original browser download preserved. Native takeover is verified only in the isolated Linux Chrome profile; Windows user profile still requires integration.'};
