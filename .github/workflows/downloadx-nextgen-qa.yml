@@ -64,8 +64,15 @@ jobs:
           echo "72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d  $TOOL" | sha256sum --check
           chmod 755 "$TOOL"
           export DX_QA_YTDLP="$TOOL"
-          export DX_QA_FFMPEG="$(command -v ffmpeg)"
-          export DX_QA_FFPROBE="$(command -v ffprobe)"
+          if ! type -P ffmpeg >/dev/null || ! type -P ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          export DX_QA_FFMPEG="$(realpath "$(type -P ffmpeg)")"
+          export DX_QA_FFPROBE="$(realpath "$(type -P ffprobe)")"
+          test -x "$DX_QA_FFMPEG" && test -x "$DX_QA_FFPROBE"
+          "$DX_QA_FFMPEG" -version | head -n 1
+          "$DX_QA_FFPROBE" -version | head -n 1
           node qa/real-media.e2e.mjs
       - name: Benchmark editable source with verified file hashes
         working-directory: nextgen
