@@ -111,18 +111,18 @@
     },
     {
       "path": "engine/lib/downloader.mjs",
-      "bytes": 25226,
-      "sha256": "e9c1ed6127ca1ae40fe96e07b29fc5dad002cce7bab968997b66a16da7f715c0"
+      "bytes": 25455,
+      "sha256": "5a92cd5043d459843f866af6d57f5ed36716ca37448a876402a38fbcd20a4419"
     },
     {
       "path": "engine/lib/preflight.mjs",
-      "bytes": 2265,
-      "sha256": "b89ebcbab1473da632c7bdb4262140cc1fbd863e86de996a73402ee52f2bb79c"
+      "bytes": 2991,
+      "sha256": "ecd707ff3698a2e879777caa7acc02969a2c47e04dd0ce5415dd9d17e6da005d"
     },
     {
       "path": "engine/lib/proxy.mjs",
-      "bytes": 3831,
-      "sha256": "45f2a87c7fa3429f5226b24c90cf99fd5a12a271ba3c0b5be4aead7a0048f04b"
+      "bytes": 4657,
+      "sha256": "9037b016dd365cf27df8a0b7a79458d6d505cefb30e6be0154282eb590487721"
     },
     {
       "path": "engine/lib/socks5.mjs",
@@ -181,13 +181,13 @@
     },
     {
       "path": "engine/test/preflight.test.mjs",
-      "bytes": 1824,
-      "sha256": "60ffb07b46f8fa7d9c50a7047666ee25afd3607e2ee05d9da009436a65a4150c"
+      "bytes": 2980,
+      "sha256": "8ca99cd1a8c2cda232cfbc840068f33c3912895ffab25f82cdf08fe1c6242d06"
     },
     {
       "path": "engine/test/proxy.test.mjs",
-      "bytes": 5273,
-      "sha256": "76c7eaa8686b71944d52b375dd4fc085cbed75bd99e5d72ee46cb7e1aae61603"
+      "bytes": 6707,
+      "sha256": "8e0eaaf5093551ba33b3c58c80da649b30878c2de12fcedc9577ba61ca29f428"
     },
     {
       "path": "engine/test/recovery.test.mjs",
