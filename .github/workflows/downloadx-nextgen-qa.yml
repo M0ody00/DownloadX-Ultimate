@@ -210,12 +210,12 @@ jobs:
                   }
                 }
                 using(var resumed=new ManualResetEvent(false)) {
-                  int resumeCode=-999, success=0;
+                  int resumeCode=-999, resumeSuccess=0;
                   using(var handle=NextGenBridgeV6.Launch(args[0],args[1],args[2],pauseOutput,1,0,
-                    e=>{if(e.State=="success"&&e.Bytes==1048576)Interlocked.Increment(ref success);},
+                    e=>{if(e.State=="success"&&e.Bytes==1048576)Interlocked.Increment(ref resumeSuccess);},
                     c=>{resumeCode=c;resumed.Set();})) {
                     if(!resumed.WaitOne(90000)){handle.Cancel();return 24;}
-                    if(resumeCode!=0||success!=1||!File.Exists(pauseOutput))return 25;
+                    if(resumeCode!=0||resumeSuccess!=1||!File.Exists(pauseOutput))return 25;
                   }
                 }
                 Console.WriteLine("BRIDGE_PAUSE_RESUME_PASS");
