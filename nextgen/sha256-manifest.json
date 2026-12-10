@@ -256,8 +256,8 @@
     },
     {
       "path": "extension/chromium-real.e2e.mjs",
-      "bytes": 15057,
-      "sha256": "7cd6187099e2b2c041079170ec1ed140e99652fc388ef9846eeb76274f04743f"
+      "bytes": 15764,
+      "sha256": "4cb464e1ec5b0ed2f38b5d54e63b88f1b849a18cfe93093f3b2409da5f5d2ed5"
     },
     {
       "path": "extension/edge/README.md",
