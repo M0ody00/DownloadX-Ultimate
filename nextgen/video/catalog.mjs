@@ -10,9 +10,10 @@ export function normalizeCatalog(raw){
  for(const f of raw.formats.slice(0,2000)){
   if(!f||f.has_drm===true||typeof f.format_id!=='string'||!idPattern.test(f.format_id)||seen.has(f.format_id))continue;
   const video=typeof f.vcodec==='string'&&f.vcodec!=='none',audio=typeof f.acodec==='string'&&f.acodec!=='none';
-  if(!video&&!audio)continue;
+  const unknown=!video&&!audio&&/^(mp4|webm|mkv|mov|mp3|m4a|aac|opus|ogg|wav|flac)$/.test(clean(f.ext))&&f.vcodec!=='none'&&f.acodec!=='none';
+  if(!video&&!audio&&!unknown)continue;
   seen.add(f.format_id);
-  formats.push({id:f.format_id,container:clean(f.ext),kind:video?(audio?'combined':'video'):'audio',
+  formats.push({id:f.format_id,container:clean(f.ext),kind:unknown?'unknown':video?(audio?'combined':'video'):'audio',
    width:video?number(f.width,16384):null,height:video?number(f.height,16384):null,
    fps:video?number(f.fps,1000):null,bitrateKbps:number(f.tbr??f.abr,1000000),
    bytes:number(f.filesize,2**45),estimatedBytes:f.filesize?null:number(f.filesize_approx,2**45),
