@@ -10,17 +10,17 @@ const code=await fs.readFile(path.join(base,'background.js'),'utf8');
 function event(){const callbacks=[];return {addListener:f=>callbacks.push(f),trigger:async(...args)=>Promise.all(callbacks.map(f=>f(...args)))};}
 function testBrowser(settings={}){
  const e=Object.fromEntries(['download','installed','startup','messages','context','storage','requests','tabs'].map(k=>[k,event()]));
- const sent=[],state={autoCapture:true,excludedHosts:[],language:'ar',...settings};
+ const sent=[],sessionDownloads=[],state={autoCapture:true,excludedHosts:[],language:'ar',...settings};
  const b={
-  runtime:{onInstalled:e.installed,onStartup:e.startup,onMessage:e.messages,sendNativeMessage:async(host,message)=>{sent.push({host,message});return {ok:true};}},
-  downloads:{onCreated:e.download,cancel:()=>{throw Error('Browser original download must never be canceled');}},
+  runtime:{id:'dx-test',onInstalled:e.installed,onStartup:e.startup,onMessage:e.messages,sendNativeMessage:async(host,message)=>{sent.push({host,message});return {ok:true};}},
+  downloads:{onCreated:e.download,download:async o=>{sessionDownloads.push(o);return 99;},cancel:()=>{throw Error('Browser original download must never be canceled');}},
   contextMenus:{onClicked:e.context,removeAll:async()=>{},create:()=>{},update:async()=>{}},
   storage:{local:{get:async()=>state,set:async changes=>Object.assign(state,changes)},onChanged:e.storage},
   webRequest:{onCompleted:e.requests},tabs:{onRemoved:e.tabs}
  };
  const logs=[];
  vm.runInNewContext(code,{browser:b,URL,Date,console:{warn:s=>logs.push(s)},Map,Set,String,Array,Number}, {timeout:1500});
- return {e,sent,logs,state};
+ return {e,sent,logs,state,sessionDownloads};
 }
 test('Firefox MV3 has background scripts (not unsupported service_worker), native message permission and unique ID',()=>{
  assert.equal(manifest.manifest_version,3);
@@ -64,4 +64,17 @@ test('manual context capture sends a native request without canceling the browse
  // Native host handoff is user-initiated, no cancel path exists.
  assert.equal(b.sent.length,1);
  assert.equal(b.sent[0].message.source,'firefox-context');
+});
+
+test('Firefox explicit session download stays in browser and rejects private or non-default containers',async()=>{
+ const b=testBrowser();
+ const item={menuItemId:'downloadx-session',linkUrl:'https://files.example.org/private.zip'};
+ await b.e.context.trigger(item,{cookieStoreId:'firefox-default'});
+ await b.e.context.trigger(item,{cookieStoreId:'firefox-container-1'});
+ await b.e.context.trigger(item,{incognito:true});
+ await b.e.download.trigger({id:99,url:item.linkUrl,byExtensionId:'dx-test'});
+ assert.equal(b.sessionDownloads.length,1);
+ assert.equal(b.sessionDownloads[0].url,item.linkUrl);
+ assert.equal(b.sessionDownloads[0].saveAs,true);
+ assert.equal(b.sent.length,0);
 });
