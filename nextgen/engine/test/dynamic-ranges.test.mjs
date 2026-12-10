@@ -37,22 +37,30 @@ test('dynamic spans download actual bytes, checkpoint blocks independently, and 
 
 test('idle worker receives a live slow range tail after the durable block boundary',async t=>{
  const block=32768,data=crypto.randomBytes(80*block),expected=crypto.createHash('sha256').update(data).digest('hex');
- let slow=false;const server=http.createServer((req,res)=>{
+ let slow=false,slowStart=-1,slowEnd=-1,releaseSlow=null;const finished=new Set();
+ const maybeRelease=()=>{if(releaseSlow&&finished.size===80-(slowEnd-slowStart+1)){const release=releaseSlow;releaseSlow=null;setTimeout(release,200);}};
+ const server=http.createServer((req,res)=>{
   const r=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range||'');const a=r?Number(r[1]):0,b=r?Number(r[2]):data.length-1;
   const h={'content-length':b-a+1,etag:'"tail-fixture"','accept-ranges':'bytes'};
   if(r)h['content-range']='bytes '+a+'-'+b+'/'+data.length;
   res.writeHead(r?206:200,h);
   if(req.method==='HEAD'){res.end();return;}
   if(r&&!slow&&b-a+1>=5*block){
-   slow=true;let pos=a;const timer=setInterval(()=>{if(res.destroyed){clearInterval(timer);return;}const end=Math.min(pos+block,b+1);res.write(data.subarray(pos,end));pos=end;if(pos>b){clearInterval(timer);res.end();}},180);
-   res.on('close',()=>clearInterval(timer));return;
+   slow=true;slowStart=a/block;slowEnd=Math.floor(b/block);let pos=a,timer;
+   res.flushHeaders();
+   // Gate the first slow block on actual durable completion of all other work.
+   // Windows disk sync latency must not determine whether the idle worker exists.
+   const start=()=>{if(res.destroyed)return;timer=setInterval(()=>{if(res.destroyed){clearInterval(timer);return;}const end=Math.min(pos+block,b+1);res.write(data.subarray(pos,end));pos=end;if(pos>b){clearInterval(timer);res.end();}},180);};
+   releaseSlow=start;maybeRelease();
+   const guard=setTimeout(()=>{if(releaseSlow){releaseSlow=null;res.destroy(Error('SLOW_FIXTURE_WAIT_TIMEOUT'));}},20000);
+   res.on('close',()=>{clearTimeout(guard);clearInterval(timer);});return;
   }
   res.end(data.subarray(a,b+1));
  });
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'dx-tail-'));await new Promise(r=>server.listen(0,'127.0.0.1',r));
  t.after(async()=>{server.closeAllConnections();await new Promise(r=>server.close(r));await fs.rm(dir,{recursive:true,force:true});});
  const out=path.join(dir,'test.bin'),events=[];
- await downloadFile({url:'http://127.0.0.1:'+server.address().port+'/test',output:out,concurrency:2,chunkBytes:block,dynamicSegmentation:true,expectedSha256:expected},e=>events.push(e));
+ await downloadFile({url:'http://127.0.0.1:'+server.address().port+'/test',output:out,concurrency:2,chunkBytes:block,dynamicSegmentation:true,expectedSha256:expected},e=>{events.push(e);if(e.state==='progress'&&(!slow||e.chunk<slowStart||e.chunk>slowEnd)){finished.add(e.chunk);maybeRelease();}});
  assert.equal(slow,true);assert.ok(events.some(e=>e.type==='tail-reassigned'&&e.blocks>=2));
  assert.deepEqual(await fs.readFile(out),data);
  const blocks=events.filter(e=>e.state==='progress').map(e=>e.chunk);assert.equal(blocks.length,80);assert.equal(new Set(blocks).size,80);
