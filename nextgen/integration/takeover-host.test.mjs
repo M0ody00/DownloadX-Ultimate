@@ -17,7 +17,7 @@ function harness(child){
  return {send:m=>child.stdin.write(frame(m)),next,async until(state){for(let i=0;i<100;i++){const m=await next();if(m.state===state)return m;if(m.state==='error')throw Error('NATIVE_ERROR_'+m.code);}throw Error('NATIVE_STATE_MISSING');}};
 }
 test('real framed native takeover host downloads exact attachment, rejects changed source and preserves existing files',{timeout:45000},async()=>{
- const temp=await fs.mkdtemp(path.join(os.tmpdir(),'dx-takeover-'));
+ const temp=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'dx-takeover-')));
  const staged=path.join(temp,'Source','NextGen');
  await fs.mkdir(path.join(staged,'integration'),{recursive:true});
  await fs.cp(path.join(source,'engine'),path.join(staged,'engine'),{recursive:true});
