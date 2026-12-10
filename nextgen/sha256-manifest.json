@@ -111,8 +111,8 @@
     },
     {
       "path": "engine/lib/downloader.mjs",
-      "bytes": 23892,
-      "sha256": "ab94ff4314fdcb25290308f3702979dbfd66d342d160ecd1977c4c8580a153c6"
+      "bytes": 24260,
+      "sha256": "92e50634fb54ef84b15a8573fc0b0bcebc9ae615bbca1b35d9d93711b526a33f"
     },
     {
       "path": "engine/lib/preflight.mjs",
@@ -131,8 +131,8 @@
     },
     {
       "path": "engine/lib/transport.mjs",
-      "bytes": 8954,
-      "sha256": "b5c1c598092f9719043dce0ac6d0e7c93f62e91b38ff7cc7d8f549c6835161d4"
+      "bytes": 9355,
+      "sha256": "00ba27bae4f326821f10af4a15ad9134cf7877e838f33bd3f33ff9a57657e919"
     },
     {
       "path": "engine/package.json",
@@ -156,8 +156,8 @@
     },
     {
       "path": "engine/test/engine.test.mjs",
-      "bytes": 8301,
-      "sha256": "2eb1eba44bea1ecf4d2d0a87f62b56ed452c1c9ca7ea07d5713ba395c4b46fa4"
+      "bytes": 9722,
+      "sha256": "b50dda57f024577ab8335439879f8aa6ac064dc6cb9d611a7662a57cc3f7df75"
     },
     {
       "path": "engine/test/graceful-pause.test.mjs",
@@ -166,8 +166,8 @@
     },
     {
       "path": "engine/test/http2.test.mjs",
-      "bytes": 2411,
-      "sha256": "73af6fec838d517bca86f252d1962ee5893e30b55d2ec2f4f31387ba4baa1646"
+      "bytes": 3543,
+      "sha256": "aef92d80239a1aceaf5812a1fffd50e778bac5756e03a238e525b92185dd8d86"
     },
     {
       "path": "engine/test/link-renewal.test.mjs",
