@@ -101,6 +101,10 @@ async function download(){
 }
 function fail(e){if(phase==='failed'||phase==='complete')return;phase='failed';controller.abort();transport?.close();send('error',{code:typeof e?.code==='string'&&/^[A-Z_0-9]+$/.test(e.code)?e.code:'TAKEOVER_FAILED'});}
 function receive(m){
+ if(phase==='idle'&&m?.schema===1&&m.action==='health'&&Object.keys(m).length===3&&UUID.test(m.token||'')){
+  request={token:m.token};phase='health';
+  void (async()=>{const marker=await fs.lstat(path.join(root,'portable.flag'));if(!marker.isFile()||marker.isSymbolicLink())throw error('CANONICAL_ROOT_REQUIRED');send('health',{ok:true,protocol:1,version:'0.5.0',engine:'NextGen',nodeMajor:Number(process.versions.node.split('.')[0])});phase='complete';})().catch(fail);return;
+ }
  if(phase==='idle'){if(m?.action!=='prepare'){fail(error('INVALID_MESSAGE'));return;}void prepare(m).catch(fail);return;}
  if(m?.schema!==1||m.token!==request?.token){fail(error('INVALID_MESSAGE'));return;}
  if(m.action==='abort'){fail(error('CANCELED'));return;}
