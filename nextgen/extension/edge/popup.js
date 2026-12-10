@@ -69,7 +69,9 @@ async function sites(){const v=await chrome.storage.local.get({excludedHosts:[]}
  $('current-site').disabled=!host;$('current-site').textContent=t(v.excludedHosts.includes(host)?'includeCurrent':'excludeCurrent');$('current-site').onclick=()=>policy(host,!v.excludedHosts.includes(host));
 }
 document.addEventListener('DOMContentLoaded',async()=>{
- tab=(await chrome.tabs.query({active:true,currentWindow:true}))[0]??null;
+ const sourceTab=new URLSearchParams(location.search).get('tab');
+ tab=sourceTab&&/^\d+$/.test(sourceTab)?await chrome.tabs.get(Number(sourceTab)).catch(()=>null):(await chrome.tabs.query({active:true,currentWindow:true}))[0]??null;
+ if(tab?.incognito)tab=null;
  settings=await chrome.storage.local.get({language:'ar',autoCapture:true,autoTakeover:true,showVideoButton:true,downloadDialog:true});
  language=settings.language==='en'?'en':'ar';render();$('language').value=language;
  $('version').textContent='Integration Module · v'+chrome.runtime.getManifest().version;
