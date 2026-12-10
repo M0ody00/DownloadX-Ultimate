@@ -51,10 +51,11 @@
     {
       "id": "chrome",
       "feature": "Chromium browser integration",
-      "implementedIn": "candidate-v4",
+      "implementedIn": "verified-hosted-integration-module-0.5.0",
       "offlineTests": true,
       "windowsIntegrated": false,
-      "productionCertified": false
+      "productionCertified": false,
+      "evidence": "Run 150 real Chrome overlay, file dialog, exclusive native takeover and live dashboard; Windows launcher independently passed. v0.6.0 refinement pending QA."
     },
     {
       "id": "firefox",
@@ -100,10 +101,10 @@
       "id": "enterprise-proxy",
       "feature": "PAC and NTLM/Kerberos end-to-end support",
       "implementedIn": "candidate-curl-ntlm-spnego-windows-pac",
-      "offlineTests": false,
+      "offlineTests": true,
       "windowsIntegrated": false,
       "productionCertified": false,
-      "evidence": "Explicit authenticated CONNECT and Windows system proxy resolver; actual corporate domain/PAC and installed integration pending."
+      "evidence": "Run 150 passed Windows PAC, NTLM challenge exchange and isolated real MIT Kerberos/SPNEGO; production corporate environment not certified."
     },
     {
       "id": "socks",
@@ -226,7 +227,7 @@
       "offlineTests": true,
       "windowsIntegrated": false,
       "productionCertified": false,
-      "evidence": "Run 29 passed; native host and installed browser profiles remain untested."
+      "evidence": "Run 150 verified actual Chrome isolated profile, native messaging health, SHA256 native file and cancellation of browser original; no installed Brave or user-profile validation."
     },
     {
       "id": "conditional-site-assets",
@@ -243,14 +244,28 @@
       "offlineTests": true,
       "windowsIntegrated": false,
       "productionCertified": false
+    },
+    {
+      "id": "browser-takeover",
+      "feature": "Verified two-phase browser takeover with fallback",
+      "implementedIn": "hosted-v0.5.0",
+      "offlineTests": true,
+      "windowsIntegrated": false,
+      "productionCertified": false,
+      "evidence": "Run 150 real Chrome fixture and compiled Windows host; direct binary expansion pending QA."
     }
   ],
   "cloudEvidence": {
-    "runId": 48519176087,
-    "commit": "df1fc0a0af1ebae6b377d6cbceeb106f8d41985b",
+    "runId": 48534197449,
+    "commit": "0830eeb8daa7f7c8e82c785295444f7b5bf09912",
     "scope": "Hosted QA only",
-    "sourceTestsPassedPerOS": 173,
+    "sourceTestsPassed": {
+      "windows": 191,
+      "linux": 190
+    },
     "archivePublished": true,
-    "http3Verified": true
+    "http3Verified": true,
+    "realChromeNativeTakeoverVerified": true,
+    "windowsNativeHostVerified": true
   }
 }
