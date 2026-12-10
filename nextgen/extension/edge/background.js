@@ -156,7 +156,7 @@ chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
       const url=item?.finalUrl||item?.url;
       if(!item||item.incognito||excluded(url,settings))return {ok:false};
       if(message.type==='download-dialog-browser')return takeover.stop(id);
-      return takeover.start(id);
+      return takeover.start(id,{manual:true});
     })().then(respond).catch(()=>respond({ok:false}));return true;
   }
   return false;
