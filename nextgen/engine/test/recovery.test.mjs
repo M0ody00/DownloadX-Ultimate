@@ -93,3 +93,53 @@ test('single stream resumes by safe restart on truncated first response', async(
 test('expected SHA must be valid 64 character hex',async()=>{
  await assert.rejects(downloadFile({url:'https://example.com/file',output:path.join(os.tmpdir(),'foo'),expectedSha256:'abcd'}),/expectedSha256/);
 });
+
+test('empty HTTP file with 416 range probe is downloaded and hash verified', async () => {
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'dxnext-empty-'));
+ const server=http.createServer((req,res)=>{
+  if(req.headers.range){res.writeHead(416,{'content-range':'bytes */0'});res.end();return;}
+  res.writeHead(200,{'content-length':'0','etag':'"empty"'});res.end();
+ });
+ await listen(server);
+ try{
+  const target=path.join(dir,'empty.bin');
+  const result=await downloadFile({url:`http://127.0.0.1:${server.address().port}/empty`,
+    output:target,expectedSha256:hash(Buffer.alloc(0))});
+  assert.equal(result.bytes,0);
+  assert.equal((await fs.stat(target)).size,0);
+ }finally{await close(server);await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test('pause cancels a long Retry-After during initial capability probe', {timeout:5000}, async () => {
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'dxnext-retry-cancel-'));
+ const controller=new AbortController();
+ let timer;
+ const server=http.createServer((req,res)=>{
+  if(req.method==='HEAD'){res.writeHead(200,{'content-length':'100'});res.end();return;}
+  res.writeHead(503,{'retry-after':'30'});res.end();
+  timer=setTimeout(()=>controller.abort(),100);
+ });
+ await listen(server);
+ try{
+  const target=path.join(dir,'paused.bin');
+  await assert.rejects(downloadFile({url:`http://127.0.0.1:${server.address().port}/file`,
+    output:target,signal:controller.signal}),/Canceled/);
+  await assert.rejects(fs.stat(target),{code:'ENOENT'});
+ }finally{clearTimeout(timer);controller.abort();await close(server);await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test('single-stream range probe GET length takes precedence over stale HEAD size', async () => {
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'dxnext-head-size-'));
+ const data=Buffer.from('correct');
+ const server=http.createServer((req,res)=>{
+  if(req.method==='HEAD'){res.writeHead(200,{'content-length':'999'});res.end();return;}
+  res.writeHead(200,{'content-length':String(data.length)});res.end(data);
+ });
+ await listen(server);
+ try{
+  const target=path.join(dir,'file.bin');
+  const result=await downloadFile({url:`http://127.0.0.1:${server.address().port}/file`,
+    output:target,expectedSha256:hash(data)});
+  assert.equal(result.bytes,data.length);
+ }finally{await close(server);await fs.rm(dir,{recursive:true,force:true});}
+});
