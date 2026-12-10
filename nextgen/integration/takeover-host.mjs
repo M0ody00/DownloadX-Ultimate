@@ -79,7 +79,7 @@ async function download(){
  await fs.mkdir(owned,{recursive:false}); // exclusive, never overwrite a pre-existing user file
  const output=path.join(owned,request.filename);
  const result=await downloadFile({url:request.url,output,transport,signal:controller.signal,
-  maxBytes:request.bytes,concurrency:6,adaptiveConcurrency:true,autoChunking:true,retries:3},event=>{
+  maxBytes:request.bytes,concurrency:6,adaptiveConcurrency:true,autoChunking:true,dynamicSegmentation:true,retries:3},event=>{
    if(event.state==='progress'||event.state==='started'||event.state==='adaptive'){
     const now=Date.now();
     if(now-lastProgress>=500){lastProgress=now;send('progress',{bytes:Math.max(0,Math.min(request.bytes,event.bytes??0))});}
