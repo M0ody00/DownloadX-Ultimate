@@ -2,9 +2,10 @@ import { captureDecision, RecentCaptureGuard, nativeCapturePayload } from './cap
 
 const HOST='com.downloadx.host';
 const SESSION_HOST='com.downloadx.session';
-const defaults={ autoCapture:true,excludedHosts:[],language:'ar',showVideoButton:true };
+const defaults={ autoCapture:true,excludedHosts:[],language:'ar',showVideoButton:true,downloadDialog:true,captureAllFiles:true };
 const guard=new RecentCaptureGuard({ ttlMs: 120000 });
-const videoRegex=/\.(?:m3u8|mpd|mp4|webm|mkv|mov|ts|m4a|mp3|wav|flac)(?:[?#]|$)/i;
+const videoRegex=/\.(?:m3u8|mpd|mp4|webm|mkv|mov|m4a|mp3|wav|flac|aac|ogg|ogv|opus|avi|mpeg|m4v)(?:[?#]|$)/i;
+const segmentRegex=/\.(?:ts|m4s|cmfv|cmfa)(?:[?#]|$)/i;
 const titles={ar:{link:'تنزيل الرابط بواسطة DownloadX',media:'فتح الوسائط في DownloadX',session:'تنزيل بجلسة المتصفح (الحساب الحالي)'},
   en:{link:'Download link using DownloadX',media:'Open media in DownloadX',session:'Download with signed-in browser session'}};
 const httpURL=u=>{try{const p=new URL(u);return ['http:','https:'].includes(p.protocol)&&!p.username&&!p.password;}catch{return false;}};
@@ -74,31 +75,75 @@ chrome.contextMenus.onClicked.addListener((info,tab)=>{
     if(!result.ok)console.warn('DownloadX: download handoff unavailable. Browser download was not canceled.');
   });
 });
+const excluded=(url,settings)=>{if(!httpURL(url))return true;const host=new URL(url).hostname.toLowerCase();return settings.excludedHosts.some(x=>{const h=String(x).trim().toLowerCase();return h===host||(h.startsWith('.')&&host.endsWith(h));});};
+async function showDownloadDialog(item){
+ // Only a numeric browser download ID crosses the URL. The trusted extension page reads metadata locally.
+ if(!Number.isSafeInteger(item.id)||item.id<0||!chrome.windows?.create||!chrome.runtime.getURL)return false;
+ try{
+  await chrome.windows.create({url:chrome.runtime.getURL('download-dialog.html?id='+item.id),type:'popup',width:560,height:430,focused:true});
+  return true;
+ }catch{return false;}
+}
 chrome.downloads.onCreated.addListener(async item=>{
   try{
-    if(item.byExtensionId&&item.byExtensionId===chrome.runtime.id)return;
+    if(item.incognito||(item.byExtensionId&&item.byExtensionId===chrome.runtime.id))return;
     const settings=await getSettings();
     const decision=captureDecision(item,settings);
-    if(!decision.capture||!guard.shouldCapture(item.id))return;
+    const url=item.finalUrl||item.url;
+    if(settings.autoCapture===false||excluded(url,settings)||(!decision.capture&&!settings.captureAllFiles)||!guard.shouldCapture(item.id))return;
+    if(settings.downloadDialog!==false&&chrome.windows?.create){await showDownloadDialog(item);return;}
+    if(!decision.capture)return;
     const result=await sendNative(nativeCapturePayload(item,decision));
     if(!result.ok)console.warn('DownloadX: native handoff failed, preserving browser download.');
     // Never cancel the original: queue acknowledgement is not download completion.
   }catch(e){console.warn('DownloadX capture skipped; browser download preserved.');}
 });
-chrome.webRequest.onCompleted.addListener(async event=>{
-  if(event.tabId<0||!httpURL(event.url)||!videoRegex.test(event.url))return;
-  const key='media_'+event.tabId;
-  const saved=await chrome.storage.session.get(key);
-  const previous=saved[key]??[];
-  await chrome.storage.session.set({[key]:[event.url,...previous.filter(u=>u!==event.url)].slice(0,30)});
-},{urls:['http://*/*','https://*/*']});
-chrome.tabs.onRemoved.addListener(tabId=>chrome.storage.session.remove('media_'+tabId));
+const mediaQueues=new Map(),generation=new Map();
+function updateMedia(event){
+ if(event.tabId<0||!httpURL(event.url)||segmentRegex.test(event.url)||event.statusCode>=400)return;
+ const mime=(event.responseHeaders||[]).find(h=>h.name.toLowerCase()==='content-type')?.value||'';
+ if(!videoRegex.test(event.url)&&!(/^(?:video\/|audio\/|application\/(?:vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))/i.test(mime)))return;
+ const id=event.tabId,epoch=generation.get(id)||0;
+ const pending=(mediaQueues.get(id)||Promise.resolve()).catch(()=>{}).then(async()=>{
+  const settings=await getSettings();
+  if(excluded(event.url,settings)||(generation.get(id)||0)!==epoch)return;
+  const key='media_'+id,saved=await chrome.storage.session.get(key);
+  const previous=saved[key]??[],urls=[event.url,...previous.filter(u=>u!==event.url)].slice(0,30);
+  if((generation.get(id)||0)!==epoch)return;
+  await chrome.storage.session.set({[key]:urls});
+  if(chrome.action?.setBadgeText)await chrome.action.setBadgeText({tabId:id,text:String(urls.length)}).catch(()=>{});
+  if(chrome.tabs.sendMessage)await chrome.tabs.sendMessage(id,{type:'dx-media-update',urls}).catch(()=>{});
+ });
+ mediaQueues.set(id,pending);return pending.finally(()=>{if(mediaQueues.get(id)===pending)mediaQueues.delete(id);});
+}
+chrome.webRequest.onCompleted.addListener(updateMedia,{urls:['http://*/*','https://*/*']},['responseHeaders']);
+function clearTab(tabId){
+ generation.set(tabId,(generation.get(tabId)||0)+1);
+ const clear=(mediaQueues.get(tabId)||Promise.resolve()).catch(()=>{}).then(async()=>{
+  await chrome.storage.session.remove('media_'+tabId);
+  if(chrome.action?.setBadgeText)await chrome.action.setBadgeText({tabId,text:''}).catch(()=>{});
+ });
+ mediaQueues.set(tabId,clear);return clear.finally(()=>{if(mediaQueues.get(tabId)===clear)mediaQueues.delete(tabId);});
+}
+chrome.tabs.onRemoved.addListener(clearTab);
+chrome.tabs.onUpdated?.addListener((id,change)=>{if(change.status==='loading'||change.url)return clearTab(id);});
 chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
   if(message?.type==='capture'||message?.type==='video'){
     transmit(message.url,message.type,'popup-or-overlay').then(respond);return true;
   }
   if(message?.type==='media'){
-    chrome.storage.session.get('media_'+message.tabId).then(v=>respond({urls:v['media_'+message.tabId]??[]}));return true;
+    const id=_sender?.tab?.id??message.tabId;
+    if(!Number.isInteger(id)||id<0){respond({urls:[]});return false;}
+    chrome.storage.session.get('media_'+id).then(v=>respond({urls:v['media_'+id]??[]})).catch(()=>respond({urls:[]}));return true;
+  }
+  if(message?.type==='download-dialog-start'){
+    const id=message.id,validSender=_sender?.url?.startsWith(chrome.runtime.getURL('download-dialog.html')+'?');
+    if(!validSender||!Number.isSafeInteger(id)){respond({ok:false});return false;}
+    (async()=>{const [item]=await chrome.downloads.search({id});const settings=await getSettings();
+      const url=item?.finalUrl||item?.url;
+      if(!item||item.incognito||excluded(url,settings))return {ok:false};
+      return transmit(url,'capture','download-dialog');
+    })().then(respond).catch(()=>respond({ok:false}));return true;
   }
   return false;
 });
