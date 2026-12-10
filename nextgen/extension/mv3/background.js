@@ -1,6 +1,7 @@
 import { captureDecision, RecentCaptureGuard, nativeCapturePayload } from './capture-policy.mjs';
 
 const HOST='com.downloadx.host';
+const SESSION_HOST='com.downloadx.session';
 const defaults={ autoCapture:true,excludedHosts:[],language:'ar',showVideoButton:true };
 const guard=new RecentCaptureGuard({ ttlMs: 120000 });
 const videoRegex=/\.(?:m3u8|mpd|mp4|webm|mkv|mov|ts|m4a|mp3|wav|flac)(?:[?#]|$)/i;
@@ -9,8 +10,8 @@ const titles={ar:{link:'تنزيل الرابط بواسطة DownloadX',media:'�
 const httpURL=u=>{try{const p=new URL(u);return ['http:','https:'].includes(p.protocol)&&!p.username&&!p.password;}catch{return false;}};
 
 const getSettings=async()=>({ ...defaults,...await chrome.storage.local.get(defaults) });
-const sendNative=message=>new Promise(resolve=>{
-  try{chrome.runtime.sendNativeMessage(HOST,message,response=>{
+const sendNative=(message,host=HOST)=>new Promise(resolve=>{
+  try{chrome.runtime.sendNativeMessage(host,message,response=>{
     if(chrome.runtime.lastError)resolve({ok:false,message:chrome.runtime.lastError.message});
     else resolve(response??{ok:false,message:'Native host did not respond'});
   });}catch(e){resolve({ok:false,message:String(e)});}
@@ -50,8 +51,22 @@ async function downloadWithSession(url,tab){
   if(!httpURL(url)||url.length>16000||new URL(url).protocol!=='https:'||tab?.incognito)return;
   const host=new URL(url).hostname.toLowerCase(), settings=await getSettings();
   if(settings.excludedHosts.some(x=>{const h=String(x).trim().toLowerCase();return h===host||(h.startsWith('.')&&host.endsWith(h));}))return;
-  await chrome.downloads.download({url,saveAs:true,conflictAction:'uniquify'});
+  const id=await chrome.downloads.download({url,saveAs:true,conflictAction:'uniquify'});
+  // Explicit action may finish before the change listener fires; search covers both orders.
+  await reportCompletedSession(id);
 }
+async function reportCompletedSession(id){
+  if(!Number.isInteger(id)||id<0||!chrome.downloads.search||!chrome.runtime.id)return;
+  const [item]=await chrome.downloads.search({id});
+  if(!item||item.byExtensionId!==chrome.runtime.id||item.incognito||item.state!=='complete'||item.exists===false||
+     !item.filename||!item.startTime||!Number.isSafeInteger(item.fileSize)||item.fileSize<0)return;
+  // No URL, referrer, credentials, or cookies are sent. The host deduplicates receipts.
+  await sendNative({schema:1,type:'browser-completed',browser:'chromium',downloadId:id,
+    bytes:item.fileSize,filename:item.filename,startTime:item.startTime},SESSION_HOST);
+}
+chrome.downloads.onChanged?.addListener(delta=>{
+  if(delta.state?.current==='complete')return reportCompletedSession(delta.id).catch(()=>{});
+});
 chrome.contextMenus.onClicked.addListener((info,tab)=>{
   const url=info.linkUrl||info.srcUrl;
   if(info.menuItemId==='downloadx-session')return downloadWithSession(url,tab).catch(()=>console.warn('Browser session download unavailable.'));
