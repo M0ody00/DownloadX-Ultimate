@@ -15,14 +15,20 @@ export async function inspectDownload(url,{proxy=null,timeoutMs=15000,transport=
   try{
    head=await client.request(url,{method:'HEAD'});
    head.stream.resume();
-  }catch(err){if(/AUTH_REQUIRED|401|403/.test(err.message))throw err;}
+   if ([401,403].includes(head.status)) throw new Error(`AUTH_REQUIRED HTTP ${head.status}`);
+   if (head.status === 407) throw new Error('PROXY_AUTH_REQUIRED HTTP 407');
+  }catch(err){if(/AUTH_REQUIRED|401|403|407/.test(err.message))throw err;}
   const result=await client.request(url,{headers:{range:'bytes=0-0'}});
   const {status,headers,protocol,finalUrl}=result;
   if(status===200)result.stream.destroy();
   else result.stream.resume();
   if(status===401||status===403)throw new Error(`AUTH_REQUIRED HTTP ${status}`);
-  if(status!==200&&status!==206)throw new Error(`PREFLIGHT_HTTP_${status}`);
-  let totalBytes=null;
+  if(status===407)throw new Error('PROXY_AUTH_REQUIRED HTTP 407');
+  const empty=status===416&&/^bytes\s+\*\/0$/i.test(getHeader(headers,'content-range'));
+  if(status!==200&&status!==206&&!empty)throw new Error(`PREFLIGHT_HTTP_${status}`);
+  if((status===200||status===206)&&!['','identity'].includes(getHeader(headers,'content-encoding').toLowerCase()))
+   throw new Error('UNEXPECTED_CONTENT_ENCODING');
+  let totalBytes=empty?0:null;
   let resumable=false;
   if(status===206){
    const m=/^bytes\s+0-0\/(\d+)$/i.exec(getHeader(headers,'content-range'));
@@ -30,12 +36,14 @@ export async function inspectDownload(url,{proxy=null,timeoutMs=15000,transport=
    const n=Number(m[1]);
    if(!Number.isSafeInteger(n)||n<1)throw new Error('INVALID_TOTAL_SIZE');
    totalBytes=n;resumable=true;
-  }else{
-   const n=Number(getHeader(head?.headers??headers,'content-length'));
-   if(Number.isSafeInteger(n)&&n>0)totalBytes=n;
+  }else if(!empty){
+   const length=getHeader(headers,'content-length')||
+     (head?.status===200&&head.finalUrl===finalUrl?getHeader(head.headers,'content-length'):'');
+   if(/^\d+$/.test(length)&&Number.isSafeInteger(Number(length)))totalBytes=Number(length);
   }
-  const etag=getHeader(headers,'etag')||getHeader(head?.headers||{},'etag');
-  const modified=getHeader(headers,'last-modified')||getHeader(head?.headers||{},'last-modified');
+  const compatibleHead=head?.status===200&&head.finalUrl===finalUrl?head.headers:{};
+  const etag=getHeader(headers,'etag')||getHeader(compatibleHead,'etag');
+  const modified=getHeader(headers,'last-modified')||getHeader(compatibleHead,'last-modified');
   // Recommend conservative connection use: small or unresumable sources 1 stream.
   const suggestedConnections=!resumable||!totalBytes||totalBytes<2*1024*1024?1:
     totalBytes<16*1024*1024?4:6;
