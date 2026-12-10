@@ -72,5 +72,39 @@ jobs:
         working-directory: qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA
         run: ./integration/Inspect-Windows-Only.ps1
 
+
+  browser-smoke:
+    name: Real Chrome for Testing | isolated browser smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out private repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install Node 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Fetch official stable Chrome for Testing (isolated runner)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' --max-time 60 https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json -o "$RUNNER_TEMP/cft.json"
+          url=$(node -e 'const x=require(process.argv[1]);const d=x.channels.Stable.downloads.chrome.find(v=>v.platform==="linux64");if(!d||!/^https:\/\/storage\.googleapis\.com\/chrome-for-testing-public\/[0-9.]+\/linux64\/chrome-linux64\.zip$/.test(d.url))process.exit(1);console.log(d.url)' "$RUNNER_TEMP/cft.json")
+          curl --fail --silent --show-error --location --proto '=https' --max-time 180 "$url" -o "$RUNNER_TEMP/cft.zip"
+          unzip -q "$RUNNER_TEMP/cft.zip" -d "$RUNNER_TEMP/cft"
+          chrome="$RUNNER_TEMP/cft/chrome-linux64/chrome"
+          "$chrome" --version
+          echo "CHROMIUM_BINARY=$chrome" >> "$GITHUB_ENV"
+      - name: Exercise isolated browser and extension load
+        working-directory: nextgen
+        shell: bash
+        run: |
+          set -euo pipefail
+          node extension/chromium-real.e2e.mjs | tee "$RUNNER_TEMP/downloadx-browser-smoke.log"
+          node -e 'const s=require("node:fs").readFileSync(process.argv[1],"utf8");const line=s.split("\n").find(x=>x.startsWith("CHROMIUM_REAL_BROWSER_PASS "));if(!line)throw Error("BROWSER_SMOKE_RESULT_MISSING");const r=JSON.parse(line.slice("CHROMIUM_REAL_BROWSER_PASS ".length));if(!r.downloadPreserved||!r.profilesIsolated||!r.extensionTargets.length)throw Error("BROWSER_EXTENSION_NOT_VERIFIED");' "$RUNNER_TEMP/downloadx-browser-smoke.log"
+
 # Passing hosted QA does NOT integrate the installed v0.9 EXE.
 # Real browser profiles, IDM comparison, and user-PC integration remain separate gates.
