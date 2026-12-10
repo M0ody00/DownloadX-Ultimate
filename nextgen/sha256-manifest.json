@@ -46,13 +46,13 @@
     },
     {
       "path": "docs/ACCEPTANCE-MATRIX.json",
-      "bytes": 8589,
-      "sha256": "c0f428f7256924125ae7ecd1d1c3b53463a4ae89b4cd262e4010e98ebfac640b"
+      "bytes": 8619,
+      "sha256": "541946236fd95dea2d7abc73ebaccb0b78ca80f596caae9c299e45cd2be1a753"
     },
     {
       "path": "docs/ADVANCED-CONNECTIVITY.md",
-      "bytes": 2773,
-      "sha256": "852665f266e07c75bb7e279f799a5fdbd9cb99c0bb03b464e2fea4e0f1b8f894"
+      "bytes": 3476,
+      "sha256": "ffcfb715161baadf8ab24a8ce1a35830d09b6c4ebd5a841453eae8e3dcf54487"
     },
     {
       "path": "docs/BENCHMARK-PROTOCOL.md",
@@ -161,8 +161,8 @@
     },
     {
       "path": "engine/test/advanced-transport.test.mjs",
-      "bytes": 5946,
-      "sha256": "0701ba1c41a91e33891d42882d5e97602715d48545b284714889527197119212"
+      "bytes": 9395,
+      "sha256": "7065b3030c6e85a8b094e6094eb977a5c8456650710acb78cb7d6ae388b3b5b8"
     },
     {
       "path": "engine/test/bandwidth.test.mjs",
@@ -256,8 +256,8 @@
     },
     {
       "path": "extension/edge/background.js",
-      "bytes": 5410,
-      "sha256": "7fb368dcd7f74b91953d5f0bf1a782453f5ab2a74e17b92aad2809493e4de953"
+      "bytes": 6415,
+      "sha256": "ea606be9ce8f23032341f3f4fcb8c2bbac17552ef11d50c847398463893b4665"
     },
     {
       "path": "extension/edge/capture-policy.mjs",
@@ -286,8 +286,8 @@
     },
     {
       "path": "extension/firefox.test.mjs",
-      "bytes": 4839,
-      "sha256": "9d5044753983a9528f7eb8360c36ce1a5114d211a2d273cfd25a8d3d2eddda4a"
+      "bytes": 5629,
+      "sha256": "87e3e90bc45fc92cbe455032295bc485587fe8373129f796b6eec0d832a9c5ed"
     },
     {
       "path": "extension/firefox/README.md",
@@ -296,8 +296,8 @@
     },
     {
       "path": "extension/firefox/background.js",
-      "bytes": 5589,
-      "sha256": "8b598438804f76730bac8e934ad6f6a0093e4c4d666193e164c270b3f83d8f16"
+      "bytes": 6467,
+      "sha256": "0de929ef9b38e9434863f62592f7b93b4911b37a2c1d3406cb2a1f2d6a926dfa"
     },
     {
       "path": "extension/firefox/manifest.json",
@@ -326,13 +326,13 @@
     },
     {
       "path": "extension/mv3.test.mjs",
-      "bytes": 5021,
-      "sha256": "9db311002f0c1527f197c6ba4d78e1a4e6ef1dd0ea473459ae3edcdce0fd9656"
+      "bytes": 6326,
+      "sha256": "fb40ca61aca3e61ea1f32f6e03e7c2db7e5cfaf76f20e4dd253a468d2416f03d"
     },
     {
       "path": "extension/mv3/background.js",
-      "bytes": 5410,
-      "sha256": "7fb368dcd7f74b91953d5f0bf1a782453f5ab2a74e17b92aad2809493e4de953"
+      "bytes": 6415,
+      "sha256": "ea606be9ce8f23032341f3f4fcb8c2bbac17552ef11d50c847398463893b4665"
     },
     {
       "path": "extension/mv3/capture-policy.mjs",
@@ -360,6 +360,16 @@
       "sha256": "d6545e0d4316cd5221eb8c40e709769f8b3d2a4fcc794f9fcd8d065011c69e38"
     },
     {
+      "path": "integration/BrowserSessionHistory.cs",
+      "bytes": 2171,
+      "sha256": "9c6ea5eb986b987f49dc207bc47dc292247d0eec32f4248e2a941c267521a3a2"
+    },
+    {
+      "path": "integration/BrowserSessionHost.cs",
+      "bytes": 5346,
+      "sha256": "c4d6b1f3ced9585d26f9d1844f3f21ab12232c30c0c78d164f079fd679678153"
+    },
+    {
       "path": "integration/Inspect-Windows-Only.ps1",
       "bytes": 2093,
       "sha256": "1a5585382d8de435c42103bba2617cdc6b145bbc6c389e5bbf464a6d8343caea"
@@ -373,6 +383,11 @@
       "path": "integration/NextGenBridgeV6.cs",
       "bytes": 6611,
       "sha256": "d063ab84378cc9aafee99b4b7259cbca7a28262d002677b536d8752dc2c9d493"
+    },
+    {
+      "path": "integration/Register-BrowserSessionHost.ps1",
+      "bytes": 3533,
+      "sha256": "6e00017b003c0537d304ecdbdb654901314118fc78fa2a80742cae26c1dc76c5"
     },
     {
       "path": "integration/Verify-Bridge-Compile.ps1",
