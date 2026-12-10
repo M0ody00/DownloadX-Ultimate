@@ -101,6 +101,10 @@ async function download(){
 }
 function fail(e){if(phase==='failed'||phase==='complete')return;phase='failed';controller.abort();transport?.close();send('error',{code:typeof e?.code==='string'&&/^[A-Z_0-9]+$/.test(e.code)?e.code:'TAKEOVER_FAILED'});}
 function receive(m){
+ if(phase==='idle'&&m?.schema===1&&['media-catalog','media-download'].includes(m.action)&&UUID.test(m.token||'')&&typeof m.url==='string'&&m.url.length<=16000&&Object.keys(m).length===(m.action==='media-catalog'?4:5)&&(m.action==='media-catalog'||typeof m.formatId==='string'&&/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}$/.test(m.formatId))){
+  request={token:m.token};phase='media';
+  void import('./native-media.mjs').then(({runNativeMedia})=>runNativeMedia(root,m,{signal:controller.signal,onProgress:percent=>send('media-progress',{percent})})).then(result=>{if(controller.signal.aborted)return;phase='complete';send(m.action==='media-catalog'?'media-catalog':'media-complete',{result});}).catch(fail);return;
+ }
  if(phase==='idle'&&m?.schema===1&&m.action==='health'&&Object.keys(m).length===3&&UUID.test(m.token||'')){
   request={token:m.token};phase='health';
   void (async()=>{const marker=await fs.lstat(path.join(root,'portable.flag'));if(!marker.isFile()||marker.isSymbolicLink())throw error('CANONICAL_ROOT_REQUIRED');send('health',{ok:true,protocol:1,version:'0.5.0',engine:'NextGen',nodeMajor:Number(process.versions.node.split('.')[0])});phase='complete';})().catch(fail);return;
