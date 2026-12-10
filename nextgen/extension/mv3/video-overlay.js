@@ -3,7 +3,7 @@
  const api=typeof browser!=='undefined'?browser:chrome;
  const extensionRoot=api.runtime.id;
  if(!extensionRoot)return;
- const labels={ar:{video:'تنزيل هذا الفيديو',audio:'تنزيل هذا الصوت',media:'تنزيل الوسائط',close:'إخفاء',pick:'اختر الملف أو الجودة المتاحة',send:'إرسال إلى DownloadX',sent:'تم إرسال الطلب',failed:'تعذر الاتصال بالبرنامج',page:'وسائط الصفحة',session:'تنزيل بجلسة المتصفح',unknown:'الجودة غير معروفة'},en:{video:'Download this video',audio:'Download this audio',media:'Download media',close:'Hide',pick:'Select available file or format',send:'Send to DownloadX',sent:'Request sent',failed:'DownloadX unavailable',page:'Page media',session:'Download with browser session',unknown:'Quality unknown'}};
+ const labels={ar:{video:'تنزيل هذا الفيديو',audio:'تنزيل هذا الصوت',media:'تنزيل الوسائط',close:'إخفاء',pick:'اختر الملف أو الجودة المتاحة',send:'إرسال إلى DownloadX',sent:'تم إرسال الطلب',failed:'تعذر الاتصال بالبرنامج',page:'وسائط الصفحة',session:'تنزيل بجلسة المتصفح',unknown:'الجودة غير معروفة',catalog:'عرض جميع الجودات'},en:{video:'Download this video',audio:'Download this audio',media:'Download media',close:'Hide',pick:'Select available file or format',send:'Send to DownloadX',sent:'Request sent',failed:'DownloadX unavailable',page:'Page media',session:'Download with browser session',unknown:'Quality unknown',catalog:'Show available formats'}};
  let lang='ar',enabled=false,hidden=false,network=[],metadata=new Map(),lastKey='',encrypted=false,active=null,panelOpen=false;
  let host,shadow,button,menu,close,status;
  const blocked=new WeakSet();
@@ -42,6 +42,7 @@
   if(!panelOpen)return;
   const heading=document.createElement('div');heading.textContent=text('pick');menu.append(heading);
   const options=sources(active);
+  const catalog=document.createElement('button');catalog.type='button';catalog.textContent=text('catalog');catalog.onclick=async e=>{if(!e.isTrusted||!enabled||encrypted||protectedMediaSafe(active))return;try{const r=await api.runtime.sendMessage({type:'dx-open-media-panel'});if(!r?.ok){status.hidden=false;status.textContent=text('failed');}}catch{status.hidden=false;status.textContent=text('failed');}};menu.append(catalog);
   for(const [index,option] of options.entries()){
    const entry=document.createElement('button');entry.type='button';entry.textContent=option.label+' · '+(index+1)+' — '+text('send');
    entry.onclick=async e=>{if(!e.isTrusted||!enabled)return;
