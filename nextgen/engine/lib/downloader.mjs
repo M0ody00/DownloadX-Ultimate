@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { TransferTransport } from './transport.mjs';
+import { TransferTransport, stripOriginCredentials } from './transport.mjs';
 import { AdaptiveTransferGate, TransferSpeedEstimator, autoChunkBytes, retryAfterMs } from './adaptive.mjs';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -148,6 +148,7 @@ async function probe(transport, url, headers, signal, retries = 2) {
     size, supportsRanges,
     etag, modified,
     finalUrl: rangeProbe.finalUrl,
+    crossedOrigin: rangeProbe.crossedOrigin === true || new URL(url).origin !== new URL(rangeProbe.finalUrl).origin,
     protocol: rangeProbe.protocol,
   };
 }
@@ -216,6 +217,8 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
     if (fs.existsSync(o.output)) throw new Error('OUTPUT_EXISTS: refusing to overwrite existing user file');
     ownedLock = await acquireOutputLock(lockPath);
     const source = await probe(transport, o.url, o.headers, combined, o.retries);
+    // The probe followed redirects; subsequent direct requests must not reattach the original origin's credentials.
+    const transferHeaders = source.crossedOrigin ? stripOriginCredentials(o.headers) : o.headers;
     if (source.size != null && source.size > o.maxBytes) throw new Error('Download exceeds maximum allowed size');
     const chunkBytes = o.autoChunking === true && rawOptions.chunkBytes == null ?
       autoChunkBytes(source.size, o.concurrency) : o.chunkBytes;
@@ -315,7 +318,7 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
               let lease = false;
               try {
                 await gate.acquire(combined); lease = true;
-                const headers = { ...o.headers, range: `bytes=${start}-${end}` };
+                const headers = { ...transferHeaders, range: `bytes=${start}-${end}` };
                 if (etag || source.modified) headers['if-range'] = etag || source.modified;
                 const res = await transport.request(source.finalUrl, { headers, signal: combined });
                 if (res.status !== 206) {
@@ -389,7 +392,7 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
         try {
           await file.truncate(0);
           savedBytes = 0;
-          const res = await transport.request(source.finalUrl, { headers: o.headers, signal: combined });
+          const res = await transport.request(source.finalUrl, { headers: transferHeaders, signal: combined });
           if (res.status !== 200) { res.stream.resume(); throw statusError(res.status, res.headers); }
           if (!['', 'identity'].includes(text(res.headers['content-encoding']))) {
             res.stream.destroy(); throw new Error('UNEXPECTED_CONTENT_ENCODING: server ignored identity encoding');
