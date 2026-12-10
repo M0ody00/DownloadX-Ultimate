@@ -40,6 +40,16 @@
       "sha256": "a5d0ce6abe114e69c6a86d738d73974fcb53fe6fb53494a79d7f119ceeb94f68"
     },
     {
+      "path": "benchmark/idm-local.mjs",
+      "bytes": 5146,
+      "sha256": "6e29005953f8ddf7f700f48f9a80a0d63a57e16f6b4d4556e8536e838b7c08c3"
+    },
+    {
+      "path": "benchmark/idm-local.test.mjs",
+      "bytes": 827,
+      "sha256": "6124a7c179daebe702bd364df9e1d9d8eed14b7fe84e026b4a80060a78896574"
+    },
+    {
       "path": "benchmark/measure.mjs",
       "bytes": 5690,
       "sha256": "197c1b4174dc4ee839dcfa282636651cc259031e100eec92416cc615b09ea48f"
@@ -63,6 +73,11 @@
       "path": "docs/CLOUD-QA-HANDOFF.md",
       "bytes": 1626,
       "sha256": "8c3d3865cb5814ec9f1de8ee657676767e0fb4620c2ed538e03a448230a033b9"
+    },
+    {
+      "path": "docs/FINAL-REFINEMENT.md",
+      "bytes": 1722,
+      "sha256": "8de221152f2eb6cf5ea8035998166c1e86cef759573ebfb1f67b4d68083033a0"
     },
     {
       "path": "docs/INTEGRATION-ULTIMATE.md",
@@ -256,8 +271,8 @@
     },
     {
       "path": "extension/chromium-real.e2e.mjs",
-      "bytes": 16528,
-      "sha256": "db1f1b0fde1e6467c125cae7f8da6a06b8f551bf1b1be84fe0d14dbc3c34ede9"
+      "bytes": 19168,
+      "sha256": "51deec42ac08ed8b646a0eb6affd4830ea258d36190f99ca357daeca18008bb8"
     },
     {
       "path": "extension/edge/README.md",
@@ -456,8 +471,8 @@
     },
     {
       "path": "integration/Integrate-When-Online.ps1",
-      "bytes": 4971,
-      "sha256": "c17b06201d6d2d21b55d75feaabd1159915d5ac53ee12674ae07361f9201b205"
+      "bytes": 5813,
+      "sha256": "1046bb93f16f6093de2310bb8aa56c07a8f1b573c5dd713cd8ff4fbe0975bf4d"
     },
     {
       "path": "integration/NextGenBridgeV6.cs",
@@ -483,6 +498,11 @@
       "path": "integration/Verify-Bridge-Compile.ps1",
       "bytes": 1425,
       "sha256": "8f637b33050d2238e56130596c4204df8ed435761adce71e968a254da6e49101"
+    },
+    {
+      "path": "integration/Verify-ReleaseArchive.ps1",
+      "bytes": 1591,
+      "sha256": "2337c826977ebf389ead8273ea79ede862f6922192f2ff4814d6641f89cd4d22"
     },
     {
       "path": "integration/bridge-v6.test.mjs",
@@ -511,8 +531,8 @@
     },
     {
       "path": "nextgen.mjs",
-      "bytes": 3067,
-      "sha256": "7aa7113255537bf2fa3c6984d3560cfe4a086391b92d594fea5126a64e40fd04"
+      "bytes": 3391,
+      "sha256": "e0371fa5fb198ea64234c4de713ceb74546432c66738a51f36067ce44a8c85f2"
     },
     {
       "path": "nextgen.test.mjs",
@@ -725,9 +745,19 @@
       "sha256": "dc746989f4fbe718e1ce3a7cc6b32e55c6a14ed7c8a127df58861bc808b58e59"
     },
     {
+      "path": "video/catalog.mjs",
+      "bytes": 1665,
+      "sha256": "cb0e9c293dbf67b3c28d71dfec93c02b23b44bf96b8185ea1a83b89a850a6d99"
+    },
+    {
+      "path": "video/catalog.test.mjs",
+      "bytes": 2549,
+      "sha256": "4fff4c4c7c0ae70a06859c914d9d1e06c6fb626088e2da9892a9282009c31776"
+    },
+    {
       "path": "video/runner.mjs",
-      "bytes": 2428,
-      "sha256": "34a786adc7b961660767e9afce53df6c4ef46ac0b03ac0ed9ed3359bba8ad465"
+      "bytes": 3016,
+      "sha256": "341db8547c5f447a070ee211ea7dddabb98cb3f38938b05f5aa5c0457a662b00"
     },
     {
       "path": "video/runner.test.mjs",
@@ -736,8 +766,8 @@
     },
     {
       "path": "video/video-plan.mjs",
-      "bytes": 3445,
-      "sha256": "e040f5b3a2c07276d24089df43eb41a976e77f01f7a40acaf2060daaacee5952"
+      "bytes": 4530,
+      "sha256": "4d6ef6f01c2ebfefcf3409e44137caefd9798c3df99c59c393a5a746a79227c8"
     },
     {
       "path": "video/video-plan.test.mjs",
