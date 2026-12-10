@@ -5,8 +5,8 @@
   const MIME = /^(video\/|audio\/|application\/(?:zip|pdf|octet-stream|x-7z-compressed|x-rar-compressed))/i;
   const EXT = /\.(?:zip|rar|7z|iso|exe|msi|apk|pdf|docx?|xlsx?|pptx?|mp4|mkv|mov|avi|webm|mp3|m4a|flac|m3u8|mpd)(?:[?#]|$)/i;
   const MEDIA = /\.(?:m3u8|mpd|mp4|webm|mkv|mov|ts|m4a|mp3|wav|flac)(?:[?#]|$)/i;
-  const titles={ar:{link:'تنزيل الرابط باستخدام DownloadX',video:'تنزيل الفيديو باستخدام DownloadX'},
-    en:{link:'Download link with DownloadX',video:'Download video with DownloadX'}};
+  const titles={ar:{link:'تنزيل الرابط باستخدام DownloadX',video:'تنزيل الفيديو باستخدام DownloadX',session:'تنزيل بجلسة المتصفح (الحساب الحالي)'},
+    en:{link:'Download link with DownloadX',video:'Download video with DownloadX',session:'Download with signed-in browser session'}};
   const recent=new Map();
   const mediaByTab=new Map();
   async function settings(){return {...{autoCapture:true,excludedHosts:[],language:'ar'},
@@ -35,6 +35,7 @@
     await browser.contextMenus.removeAll();
     browser.contextMenus.create({id:'downloadx-link',title:label.link,contexts:['link']});
     browser.contextMenus.create({id:'downloadx-video',title:label.video,contexts:['video','audio']});
+    browser.contextMenus.create({id:'downloadx-session',title:label.session,contexts:['link']});
   }
   browser.runtime.onInstalled.addListener(()=>{createMenus().catch(()=>{});});
   browser.runtime.onStartup?.addListener(()=>{createMenus().catch(()=>{});});
@@ -43,13 +44,24 @@
     const label=titles[changes.language.newValue==='en'?'en':'ar'];
     browser.contextMenus.update('downloadx-link',{title:label.link}).catch(()=>{});
     browser.contextMenus.update('downloadx-video',{title:label.video}).catch(()=>{});
+    browser.contextMenus.update('downloadx-session',{title:label.session}).catch(()=>{});
   });
-  browser.contextMenus.onClicked.addListener(info=>{
+  // Keep session credentials in the browser. Refuse private/container identities
+  // unless the default browser store is known; no cookies permission is requested.
+  async function downloadWithSession(url,tab){
+    if(!valid(url)||new URL(url).protocol!=='https:'||tab?.incognito||
+       (tab?.cookieStoreId&&tab.cookieStoreId!=='firefox-default'))return;
+    const opt=await settings();if(excluded(url,opt.excludedHosts))return;
+    await browser.downloads.download({url,saveAs:true,conflictAction:'uniquify'});
+  }
+  browser.contextMenus.onClicked.addListener((info,tab)=>{
     const url=info.linkUrl||info.srcUrl;
+    if(info.menuItemId==='downloadx-session')return downloadWithSession(url,tab).catch(()=>console.warn('Browser session download unavailable.'));
     void native(url,info.menuItemId==='downloadx-video'?'video':'capture','firefox-context');
   });
   browser.downloads.onCreated.addListener(async item=>{
     try{
+      if(item.byExtensionId&&item.byExtensionId===browser.runtime.id)return;
       const url=item.finalUrl||item.url;
       if(!valid(url)||!(EXT.test(url)||EXT.test(item.filename||'')||MIME.test(item.mime||'')))return;
       const opt=await settings();
