@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - 'nextgen/**'
       - DownloadX-NextGen-v7-CloudQA-Ready.zip
       - .github/workflows/downloadx-nextgen-qa.yml
 
@@ -44,6 +45,12 @@ jobs:
       - name: Run independent source tests
         working-directory: qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA
         run: node --test
+      - name: Run editable source regression tests
+        working-directory: nextgen
+        run: node --test
+      - name: Benchmark editable source with verified file hashes
+        working-directory: nextgen
+        run: node benchmark/bench-cli.mjs --bytes=8388608 --rounds=5 --workers=4
       - name: Exercise forced termination and resume
         working-directory: qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA
         run: node qa/crash-resume.e2e.mjs
