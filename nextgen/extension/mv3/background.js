@@ -1,5 +1,6 @@
 import { captureDecision, RecentCaptureGuard } from './capture-policy.mjs';
 import { TakeoverCoordinator } from './takeover.mjs';
+import {mediaDescriptor,mergeMedia} from './media-metadata.mjs';
 import {IntegrationMonitor,normalizeHost,trustedExtensionPage} from './integration-monitor.mjs';
 
 const HOST='com.downloadx.host';
@@ -14,8 +15,6 @@ if(chrome.alarms){
  chrome.alarms.create('dx-takeover-recovery',{periodInMinutes:0.5}).catch(()=>{});
  void takeover.recover().catch(()=>{});
 }
-const videoRegex=/\.(?:m3u8|mpd|mp4|webm|mkv|mov|m4a|mp3|wav|flac|aac|ogg|ogv|opus|avi|mpeg|m4v)(?:[?#]|$)/i;
-const segmentRegex=/\.(?:ts|m4s|cmfv|cmfa)(?:[?#]|$)/i;
 const titles={ar:{link:'تنزيل الرابط بواسطة DownloadX',media:'فتح الوسائط في DownloadX',session:'تنزيل بجلسة المتصفح (الحساب الحالي)'},
   en:{link:'Download link using DownloadX',media:'Open media in DownloadX',session:'Download with signed-in browser session'}};
 const httpURL=u=>{try{const p=new URL(u);return ['http:','https:'].includes(p.protocol)&&!p.username&&!p.password;}catch{return false;}};
@@ -64,7 +63,7 @@ async function downloadWithSession(url,tab){
   if(settings.excludedHosts.some(x=>{const h=String(x).trim().toLowerCase();return h===host||(h.startsWith('.')&&host.endsWith(h));}))return;
   const id=await chrome.downloads.download({url,saveAs:true,conflictAction:'uniquify'});
   // Explicit action may finish before the change listener fires; search covers both orders.
-  await reportCompletedSession(id);
+  await reportCompletedSession(id);return true;
 }
 async function reportCompletedSession(id){
   if(!Number.isInteger(id)||id<0||!chrome.downloads.search||!chrome.runtime.id)return;
@@ -113,27 +112,29 @@ chrome.downloads.onCreated.addListener(async item=>{
 });
 const mediaQueues=new Map(),generation=new Map();
 function updateMedia(event){
- if(event.tabId<0||!httpURL(event.url)||segmentRegex.test(event.url)||event.statusCode>=400)return;
- const mime=(event.responseHeaders||[]).find(h=>h.name.toLowerCase()==='content-type')?.value||'';
- if(!videoRegex.test(event.url)&&!(/^(?:video\/|audio\/|application\/(?:vnd\.apple\.mpegurl|x-mpegurl|dash\+xml))/i.test(mime)))return;
+ const descriptor=mediaDescriptor(event);if(!descriptor)return;
  const id=event.tabId,epoch=generation.get(id)||0;
  const pending=(mediaQueues.get(id)||Promise.resolve()).catch(()=>{}).then(async()=>{
   const settings=await getSettings();
   if(excluded(event.url,settings)||(httpURL(event.initiator)&&excluded(event.initiator,settings))||(generation.get(id)||0)!==epoch)return;
   const key='media_'+id,saved=await chrome.storage.session.get(key);
-  const previous=saved[key]??[],urls=[event.url,...previous.filter(u=>u!==event.url)].slice(0,30);
+  const metadataKey='media_meta_'+id;
+  const previous=saved[key]??[],urls=[descriptor.url,...previous.filter(u=>u!==descriptor.url)].slice(0,30);
+  const metadata=mergeMedia((await chrome.storage.session.get(metadataKey))[metadataKey],descriptor);
+  if(previous.join('\n')===urls.join('\n')&&JSON.stringify((await chrome.storage.session.get(metadataKey))[metadataKey])===JSON.stringify(metadata))return;
   if((generation.get(id)||0)!==epoch)return;
-  await chrome.storage.session.set({[key]:urls});
+  await chrome.storage.session.set({[key]:urls,[metadataKey]:metadata});
   if(chrome.action?.setBadgeText)await chrome.action.setBadgeText({tabId:id,text:String(urls.length)}).catch(()=>{});
-  if(chrome.tabs.sendMessage)await chrome.tabs.sendMessage(id,{type:'dx-media-update',urls}).catch(()=>{});
+  if(chrome.tabs.sendMessage)await chrome.tabs.sendMessage(id,{type:'dx-media-update',urls,metadata}).catch(()=>{});
  });
  mediaQueues.set(id,pending);return pending.finally(()=>{if(mediaQueues.get(id)===pending)mediaQueues.delete(id);});
 }
+chrome.webRequest.onHeadersReceived?.addListener(updateMedia,{urls:['http://*/*','https://*/*']},['responseHeaders']);
 chrome.webRequest.onCompleted.addListener(updateMedia,{urls:['http://*/*','https://*/*']},['responseHeaders']);
 function clearTab(tabId){
  generation.set(tabId,(generation.get(tabId)||0)+1);
  const clear=(mediaQueues.get(tabId)||Promise.resolve()).catch(()=>{}).then(async()=>{
-  await chrome.storage.session.remove('media_'+tabId);
+  await chrome.storage.session.remove('media_'+tabId);await chrome.storage.session.remove('media_meta_'+tabId);
   if(chrome.action?.setBadgeText)await chrome.action.setBadgeText({tabId,text:''}).catch(()=>{});
  });
  mediaQueues.set(tabId,clear);return clear.finally(()=>{if(mediaQueues.get(tabId)===clear)mediaQueues.delete(tabId);});
@@ -161,13 +162,23 @@ chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
       return {ok:false};
     })().then(respond).catch(()=>respond({ok:false}));return true;
   }
+  if(message?.type==='dx-session-media'){
+    (async()=>{const tabId=_sender?.tab?.id??message.tabId;if(!Number.isInteger(tabId)||!httpURL(message.url)||_sender?.tab?.incognito)return {ok:false};
+      if(!_sender?.tab&&!trustedExtensionPage(chrome,_sender))return {ok:false};
+      const key='media_meta_'+tabId;const entries=(await chrome.storage.session.get(key))[key]??[];
+      if(!entries.some(x=>x.url===message.url&&x.kind!=='stream'))return {ok:false};
+      const tab=_sender?.tab??await chrome.tabs.get(tabId);if(tab?.incognito)return {ok:false};
+      if(excluded(tab.url,await getSettings()))return {ok:false};
+      return {ok:await downloadWithSession(message.url,tab)};
+    })().then(respond).catch(()=>respond({ok:false}));return true;
+  }
   if(message?.type==='capture'||message?.type==='video'){
     transmit(message.url,message.type,'popup-or-overlay').then(respond);return true;
   }
   if(message?.type==='media'){
     const id=_sender?.tab?.id??message.tabId;
     if(!Number.isInteger(id)||id<0){respond({urls:[]});return false;}
-    chrome.storage.session.get('media_'+id).then(v=>respond({urls:v['media_'+id]??[]})).catch(()=>respond({urls:[]}));return true;
+    Promise.all([chrome.storage.session.get('media_'+id),chrome.storage.session.get('media_meta_'+id)]).then(([v,m])=>respond({urls:v['media_'+id]??[],metadata:m['media_meta_'+id]??[]})).catch(()=>respond({urls:[],metadata:[]}));return true;
   }
   if(['download-dialog-start','download-dialog-browser'].includes(message?.type)){
     const id=message.id,validSender=Number.isSafeInteger(id)&&_sender?.url===chrome.runtime.getURL('download-dialog.html?id='+id);
