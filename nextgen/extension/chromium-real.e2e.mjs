@@ -152,10 +152,21 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
    for(const browser of ['google-chrome-for-testing','google-chrome','chromium']){
     const dir=path.join(config,browser,'NativeMessagingHosts');await fs.mkdir(dir,{recursive:true});await fs.writeFile(path.join(dir,'com.downloadx.takeover.json'),JSON.stringify(manifest));
    }
+   // DIR_USER_NATIVE_MESSAGING resolves against the actual --user-data-dir.
+   const profileHosts=path.join(profile,'NativeMessagingHosts');await fs.mkdir(profileHosts,{recursive:true});
+   await fs.writeFile(path.join(profileHosts,'com.downloadx.takeover.json'),JSON.stringify(manifest));
    const attach=await cdp.send('Target.attachToTarget',{targetId:workerTarget.targetId,flatten:true});
    const workerSession=attach.sessionId;
    const probe=await cdp.send('Runtime.evaluate',{expression:'chrome.runtime.getManifest().name',returnByValue:true},workerSession);
    if(!String(probe.result?.value).includes('DownloadX'))throw Error('WRONG_EXTENSION_WORKER');
+   const health=await cdp.send('Runtime.evaluate',{expression:`new Promise(resolve=>{const token=crypto.randomUUID();let port;try{port=chrome.runtime.connectNative('com.downloadx.takeover');port.onMessage.addListener(m=>{resolve(m);port.disconnect()});port.onDisconnect.addListener(()=>resolve({error:chrome.runtime.lastError?.message||'disconnected'}));port.postMessage({schema:1,action:'health',token});}catch(e){resolve({error:e.message});}setTimeout(()=>resolve({error:'timeout'}),6000)})`,awaitPromise:true,returnByValue:true},workerSession);
+   if(health.result?.value?.state!=='health'||health.result?.value?.ok!==true)throw Error('REAL_NATIVE_HEALTH_FAILED '+JSON.stringify(health.result?.value));
+   const popupTarget=await cdp.send('Target.createTarget',{url:'chrome-extension://'+extensionId+'/popup.html'});
+   const popupSession=(await cdp.send('Target.attachToTarget',{targetId:popupTarget.targetId,flatten:true})).sessionId;
+   let connected=false;
+   for(let n=0;n<60;n++){const r=await cdp.send('Runtime.evaluate',{expression:"document.querySelector('#dot')?.dataset.state==='connected'&&!!document.querySelector('#queue')&&!!document.querySelector('#sites')",returnByValue:true},popupSession);if(r.result?.value===true){connected=true;break;}await delay(150);}
+   if(!connected)throw Error('INTEGRATION_DASHBOARD_HEALTH_NOT_CONNECTED');
+   await cdp.send('Target.closeTarget',{targetId:popupTarget.targetId});
    await cdp.send('Runtime.evaluate',{expression:`(()=>{const a=document.createElement('a');a.download=${JSON.stringify(takeoverName)};a.href=${JSON.stringify('/'+takeoverName)};document.body.append(a);a.click();})()`,returnByValue:true},session);
    let completed=null,observed=null;
    for(let tries=0;tries<180;tries++){
@@ -170,7 +181,7 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
    if(!nativeBytes.equals(takeoverContent)||completed.record.sha256!==crypto.createHash('sha256').update(takeoverContent).digest('hex'))throw Error('NATIVE_TAKEOVER_FILE_INTEGRITY');
    if(fsSync.existsSync(path.join(downloads,takeoverName)))throw Error('DUPLICATE_BROWSER_FILE');
   }
-  return {passed:process.platform==='linux'?6:5,downloadPreserved:true,autoVideoButton:true,dynamicAudioButton:true,downloadFileInfoDialog:true,nativeTakeoverVerified:process.platform==='linux',bytes:disk.length,
+  return {passed:process.platform==='linux'?6:5,downloadPreserved:true,autoVideoButton:true,dynamicAudioButton:true,downloadFileInfoDialog:true,nativeTakeoverVerified:process.platform==='linux',integrationDashboardVerified:process.platform==='linux',bytes:disk.length,
    extensionTargets:extensionTarget.map(x=>x.type),
    chromiumBinary:chromium,profilesIsolated:true,
    note:'Real Chrome tested automatic video/audio overlay and file-info popup; original browser download preserved. Native takeover is verified only in the isolated Linux Chrome profile; Windows user profile still requires integration.'};
