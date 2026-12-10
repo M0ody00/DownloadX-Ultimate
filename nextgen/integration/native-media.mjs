@@ -34,14 +34,15 @@ export async function runNativeMedia(root,message,{signal,onProgress=()=>{}}={})
  if(message.action==='media-catalog')return executeVideo({...options,mode:'catalog'},{signal,timeoutMs:45000});
  // Reanalyze and refuse selection that is absent or marked as protected. No arbitrary extractor args.
  const catalog=await executeVideo({...options,mode:'catalog'},{signal,timeoutMs:45000});
- if(!catalog.formats.some(f=>f.id===message.formatId))throw fail('MEDIA_FORMAT_NOT_AVAILABLE');
+ const selected=catalog.formats.find(f=>f.id===message.formatId);
+ if(!selected)throw fail('MEDIA_FORMAT_NOT_AVAILABLE');
  const parent=path.dirname(options.directory);
  for(const dir of [parent,options.directory]){
   await fs.mkdir(dir).catch(e=>{if(e.code!=='EEXIST')throw e});
   const st=await fs.lstat(dir);if(!st.isDirectory()||st.isSymbolicLink()||!same(await fs.realpath(dir),dir))throw fail('UNSAFE_MEDIA_DIRECTORY');
  }
  const output=path.join(options.directory,message.token);await fs.mkdir(output);
- await executeVideo({...options,directory:output,formatId:message.formatId},{signal,timeoutMs:3600000,onOutput:e=>{if(e.state==='download')onProgress(e.percent)}});
+ await executeVideo({...options,directory:output,formatId:message.formatId,formatKind:selected.kind},{signal,timeoutMs:3600000,onOutput:e=>{if(e.state==='download')onProgress(e.percent)}});
  const entries=await fs.readdir(output,{withFileTypes:true});const files=[];
  for(const e of entries){if(!e.isFile()||e.name.endsWith('.part')||e.name.endsWith('.ytdl'))continue;
   const file=path.join(output,e.name),st=await fs.lstat(file);
