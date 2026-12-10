@@ -145,6 +145,9 @@ function clearTab(tabId){
 chrome.tabs.onRemoved.addListener(clearTab);
 chrome.tabs.onUpdated?.addListener((id,change)=>{if(change.status==='loading'||change.url)return clearTab(id);});
 chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
+ if(message?.type==='dx-open-media-panel'){
+  (async()=>{const tab=_sender?.tab;const settings=await getSettings();if(!tab||tab.incognito||!Number.isInteger(tab.id)||excluded(tab.url,settings)||!httpURL(_sender.url)||excluded(_sender.url,settings))return {ok:false};await chrome.windows.create({url:chrome.runtime.getURL('popup.html?tab='+tab.id),type:'popup',width:440,height:680,focused:true});return {ok:true};})().then(respond).catch(()=>respond({ok:false}));return true;
+ }
  if(['dx-media-catalog','dx-media-download','dx-media-cancel','dx-media-status'].includes(message?.type)){
   if(!trustedExtensionPage(chrome,_sender)){respond({ok:false});return false;}
   (async()=>{
