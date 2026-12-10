@@ -1,11 +1,13 @@
-import { captureDecision, RecentCaptureGuard, nativeCapturePayload } from './capture-policy.mjs';
+import { captureDecision, RecentCaptureGuard } from './capture-policy.mjs';
 import { TakeoverCoordinator } from './takeover.mjs';
+import {IntegrationMonitor,normalizeHost,trustedExtensionPage} from './integration-monitor.mjs';
 
 const HOST='com.downloadx.host';
 const SESSION_HOST='com.downloadx.session';
 const defaults={ autoCapture:true,excludedHosts:[],language:'ar',showVideoButton:true,downloadDialog:true,captureAllFiles:true,autoTakeover:true };
 const guard=new RecentCaptureGuard({ ttlMs: 120000 });
 const takeover=new TakeoverCoordinator(chrome);
+const monitor=new IntegrationMonitor(chrome);
 chrome.webRequest.onHeadersReceived?.addListener(e=>takeover.observe(e),{urls:['http://*/*','https://*/*']},['responseHeaders']);
 if(chrome.alarms){
  chrome.alarms.onAlarm.addListener(a=>{if(a.name==='dx-takeover-recovery')return takeover.recover().catch(()=>{});});
@@ -101,14 +103,12 @@ chrome.downloads.onCreated.addListener(async item=>{
     if(settings.autoCapture===false||excluded(url,settings)||(!decision.capture&&!settings.captureAllFiles)||!guard.shouldCapture(item.id))return;
     if(settings.downloadDialog!==false&&chrome.windows?.create){
       await showDownloadDialog(item);
-      if(settings.autoTakeover!==false&&chrome.runtime.connectNative)await takeover.start(item.id);
+      if(settings.autoTakeover!==false&&chrome.runtime.connectNative)await takeover.start(item.id,{waitForIdentity:true});
       return;
     }
-    if(settings.autoTakeover!==false&&chrome.runtime.connectNative){await takeover.start(item.id);return;}
-    if(!decision.capture)return;
-    const result=await sendNative(nativeCapturePayload(item,decision));
-    if(!result.ok)console.warn('DownloadX: native handoff failed, preserving browser download.');
-    // Never cancel the original: queue acknowledgement is not download completion.
+    if(settings.autoTakeover!==false&&chrome.runtime.connectNative){await takeover.start(item.id,{waitForIdentity:true});return;}
+    // Turning off verified takeover deliberately leaves ownership with the browser.
+    return;
   }catch(e){console.warn('DownloadX capture skipped; browser download preserved.');}
 });
 const mediaQueues=new Map(),generation=new Map();
@@ -141,6 +141,26 @@ function clearTab(tabId){
 chrome.tabs.onRemoved.addListener(clearTab);
 chrome.tabs.onUpdated?.addListener((id,change)=>{if(change.status==='loading'||change.url)return clearTab(id);});
 chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
+  if(['dx-health','dx-queue','dx-site-policy','dx-queue-action'].includes(message?.type)){
+    if(!trustedExtensionPage(chrome,_sender)){respond({ok:false});return false;}
+    (async()=>{
+      if(message.type==='dx-health')return {ok:true,...await monitor.health(message.force===true)};
+      if(message.type==='dx-queue')return {ok:true,items:await monitor.queue()};
+      if(message.type==='dx-site-policy'){
+        const host=normalizeHost(message.host);if(!host)return {ok:false};
+        const settings=await getSettings();const set=new Set(settings.excludedHosts.map(normalizeHost).filter(Boolean));
+        if(message.excluded===true){if(set.size>=200&&!set.has(host))return {ok:false};set.add(host);}else if(message.excluded===false)set.delete(host);else return {ok:false};
+        await chrome.storage.local.set({excludedHosts:[...set].sort()});return {ok:true};
+      }
+      if(!Number.isSafeInteger(message.id)||message.id<0)return {ok:false};
+      const [item]=await chrome.downloads.search({id:message.id});if(!item||item.incognito)return {ok:false};
+      if(message.action==='browser')return takeover.stop(item.id);
+      if(takeover.active.has(item.id)||takeover.busy.has(item.id)||item.state!=='in_progress')return {ok:false};
+      if(message.action==='pause'&&!item.paused){await chrome.downloads.pause(item.id);return {ok:true};}
+      if(message.action==='resume'&&item.paused){await chrome.downloads.resume(item.id);return {ok:true};}
+      return {ok:false};
+    })().then(respond).catch(()=>respond({ok:false}));return true;
+  }
   if(message?.type==='capture'||message?.type==='video'){
     transmit(message.url,message.type,'popup-or-overlay').then(respond);return true;
   }
