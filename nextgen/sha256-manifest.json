@@ -491,8 +491,8 @@
     },
     {
       "path": "integration/takeover-host.test.mjs",
-      "bytes": 5424,
-      "sha256": "3cfc5a64559eb925c655a3382036a68c0bc54768f31821899bfbfebb29af203c"
+      "bytes": 5584,
+      "sha256": "a4e7055715fdd2d5ae526fd027542daec0be61d1e4e4eba55b0dad65207e058c"
     },
     {
       "path": "nextgen.mjs",
