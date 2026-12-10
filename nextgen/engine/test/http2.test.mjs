@@ -45,3 +45,30 @@ test('real TLS ALPN HTTP/2 range transfer with certificate validation', { skip: 
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('HTTP/2 stalls time out both before headers and during body transfer', { timeout: 5000 }, async () => {
+  const server = http2.createServer();
+  server.on('stream', (stream, headers) => {
+    stream.on('error', () => {});
+    if (headers[':path'] === '/body') {
+      stream.respond({ ':status': 200 });
+      stream.write('partial');
+    }
+    // Deliberately never finish these two requests.
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const session = http2.connect(origin);
+  const transport = new TransferTransport({ timeoutMs: 100 });
+  try {
+    await assert.rejects(transport.oneHttp2(session, origin + '/headers', { method: 'GET', headers: {} }), { code: 'ETIMEDOUT' });
+    const response = await transport.oneHttp2(session, origin + '/body', { method: 'GET', headers: {} });
+    await assert.rejects(async () => {
+      for await (const _ of response.stream) {}
+    }, { code: 'ETIMEDOUT' });
+  } finally {
+    session.destroy();
+    transport.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
