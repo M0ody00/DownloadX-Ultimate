@@ -8,8 +8,9 @@ import { inspectDownload } from './engine/lib/preflight.mjs';
 import { createBatchPlan, runBatch } from './batch/plan.mjs';
 import { mirrorWebsite } from './site/mirror.mjs';
 import { planVideoCommand } from './video/video-plan.mjs';
+import {executeVideo} from './video/runner.mjs';
 
-export async function processRequest(command,{signal,onEvent=()=>{},downloader=downloadFile,inspect=inspectDownload,mirror=mirrorWebsite}={}){
+export async function processRequest(command,{signal,onEvent=()=>{},downloader=downloadFile,inspect=inspectDownload,mirror=mirrorWebsite,video=executeVideo}={}){
  if(!command || Array.isArray(command) || typeof command!=='object' || command.schema!==1)
   throw new Error('INVALID_REQUEST_SCHEMA');
  switch(command.action){
@@ -30,6 +31,10 @@ export async function processRequest(command,{signal,onEvent=()=>{},downloader=d
    const options=command.options;
    if(!options||typeof options!=='object')throw new Error('MIRROR_OPTIONS_REQUIRED');
    return {action:'mirror',...await mirror(options)};
+  }
+  case 'video-catalog':{
+   if(!command.options||typeof command.options!=='object')throw Error('VIDEO_OPTIONS_REQUIRED');
+   return {action:'video-catalog',...await video({...command.options,mode:'catalog'},{signal,onOutput:onEvent,timeoutMs:45000})};
   }
   case 'video-plan':{
    const options=command.options;
