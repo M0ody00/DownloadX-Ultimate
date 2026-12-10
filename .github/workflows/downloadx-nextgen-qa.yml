@@ -134,6 +134,104 @@ jobs:
             await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:150});
           }
           JS
+      - name: Verify real local QUIC HTTP3 transfer on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 8
+        working-directory: nextgen
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP ('dx-quic-'+[Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          $archive = Join-Path $dir 'curl.zip'
+          Invoke-WebRequest -Uri 'https://curl.se/windows/dl-8.24.0_1/curl-8.24.0_1-win64-mingw.zip' -OutFile $archive
+          if((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '12ebcfb9d525207a0857bebbaa06e7d5864cce0c862ea8b26aaa58ee70698d4a'){throw 'CURL_PACKAGE_HASH_MISMATCH'}
+          Expand-Archive -LiteralPath $archive -DestinationPath $dir
+          $curl = (Get-ChildItem -LiteralPath $dir -Recurse -Filter curl.exe | Select-Object -First 1).FullName
+          if(-not $curl){throw 'QUIC_CURL_MISSING'}
+          $features = & $curl -q --version
+          if($LASTEXITCODE -ne 0 -or ($features -join ' ') -notmatch '\bHTTP3\b'){throw 'QUIC_CURL_FEATURE_MISSING'}
+          python -m pip install --disable-pip-version-check --only-binary=:all: 'aioquic==1.9.3'
+          if($LASTEXITCODE -ne 0){throw 'QUIC_FIXTURE_DEPENDENCY_FAILED'}
+          $cert=Join-Path $dir 'cert.pem'
+          $key=Join-Path $dir 'key.pem'
+          & openssl req -x509 -newkey rsa:2048 -nodes -keyout $key -out $cert -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' 2>$null
+          if($LASTEXITCODE -ne 0){throw 'QUIC_CERT_GENERATION_FAILED'}
+          $fixture=Join-Path $dir 'fixture.py'
+          @'
+          import asyncio, pathlib, sys, re
+          from aioquic.asyncio import serve, QuicConnectionProtocol
+          from aioquic.h3.connection import H3Connection, H3_ALPN
+          from aioquic.h3.events import HeadersReceived
+          from aioquic.quic.configuration import QuicConfiguration
+          from aioquic.quic.events import ProtocolNegotiated
+          DATA=bytes([90])*524288
+          class Handler(QuicConnectionProtocol):
+              def __init__(self,*args,**kw):
+                  super().__init__(*args,**kw)
+                  self.h3=None
+              def quic_event_received(self,event):
+                  if isinstance(event,ProtocolNegotiated):
+                      self.h3=H3Connection(self._quic)
+                  if self.h3 is None:
+                      return
+                  for received in self.h3.handle_event(event):
+                      if not isinstance(received,HeadersReceived):
+                          continue
+                      headers=dict(received.headers)
+                      match=re.fullmatch(rb'bytes=(\d+)-(\d+)',headers.get(b'range',b''))
+                      a,b=map(int,match.groups()) if match else (0,len(DATA)-1)
+                      if not 0<=a<=b<len(DATA):
+                          self.h3.send_headers(received.stream_id,[(b':status',b'416')],end_stream=True)
+                      else:
+                          out=[(b':status',b'206' if match else b'200'),(b'etag',b'"local-quic-v1"'),(b'content-length',str(b-a+1).encode()),(b'accept-ranges',b'bytes')]
+                          if match:
+                              out.append((b'content-range',f'bytes {a}-{b}/{len(DATA)}'.encode()))
+                          head=headers.get(b':method')==b'HEAD'
+                          self.h3.send_headers(received.stream_id,out,end_stream=head)
+                          if not head:
+                              self.h3.send_data(received.stream_id,DATA[a:b+1],end_stream=True)
+                      self.transmit()
+          async def main():
+              cfg=QuicConfiguration(is_client=False,alpn_protocols=H3_ALPN)
+              cfg.load_cert_chain(sys.argv[1],sys.argv[2])
+              server=await serve('127.0.0.1',44333,configuration=cfg,create_protocol=Handler)
+              pathlib.Path(sys.argv[3]).write_text('ready')
+              try:
+                  await asyncio.Future()
+              finally:
+                  server.close()
+          asyncio.run(main())
+          '@ | Set-Content -LiteralPath $fixture -Encoding utf8
+          $ready=Join-Path $dir 'ready'
+          $python=(Get-Command python.exe -ErrorAction Stop).Source
+          $server=Start-Process -FilePath $python -ArgumentList @(('"' + $fixture + '"'),('"' + $cert + '"'),('"' + $key + '"'),('"' + $ready + '"')) -PassThru -WindowStyle Hidden
+          try {
+            for($i=0;$i -lt 100 -and -not (Test-Path -LiteralPath $ready);$i++){
+              if($server.HasExited){throw 'QUIC_FIXTURE_EXITED'}
+              Start-Sleep -Milliseconds 100
+            }
+            if(-not (Test-Path -LiteralPath $ready)){throw 'QUIC_FIXTURE_NOT_READY'}
+            $env:DX_QUIC_CURL=$curl
+            $env:DX_QUIC_CERT=$cert
+            $env:DX_QUIC_OUT=Join-Path $dir 'quic.bin'
+            @'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs/promises';
+          import crypto from 'node:crypto';
+          import {downloadFile} from './engine/lib/downloader.mjs';
+          const expected=crypto.createHash('sha256').update(Buffer.alloc(524288,90)).digest('hex');
+          const result=await downloadFile({url:'https://127.0.0.1:44333/file',output:process.env.DX_QUIC_OUT,
+            concurrency:3,chunkBytes:65536,expectedSha256:expected,timeoutMs:15000,
+            advancedTransport:{mode:'http3',curlPath:process.env.DX_QUIC_CURL,caFile:process.env.DX_QUIC_CERT}});
+          assert.equal(result.protocol,'HTTP/3');assert.equal(result.bytes,524288);
+          assert.equal(crypto.createHash('sha256').update(await fs.readFile(result.output)).digest('hex'),expected);
+          console.log('REAL_QUIC_HTTP3_SHA256_PASS',JSON.stringify({protocol:result.protocol,bytes:result.bytes,verified:true}));
+          '@ | node --input-type=module
+            if($LASTEXITCODE -ne 0){throw 'REAL_QUIC_DOWNLOAD_FAILED'}
+          } finally {
+            if(-not $server.HasExited){Stop-Process -Id $server.Id -ErrorAction SilentlyContinue}
+          }
       - name: Report feature acceptance gaps
         working-directory: nextgen
         run: node qa/readiness.mjs --json
