@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import {mediaOptions} from './native-media.mjs';
+test('media tools require pinned hashes and canonical local paths before execution',async t=>{
+ const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'dx-media-')));
+ t.after(()=>fs.rm(root,{recursive:true,force:true}));
+ await fs.writeFile(path.join(root,'portable.flag'),'');
+ const folder=path.join(root,'Tools','TakeoverHost');await fs.mkdir(folder,{recursive:true});
+ await assert.rejects(mediaOptions(root,'https://example.test/video'),/MEDIA_TOOLS_NOT_CONFIGURED/);
+ const data=Buffer.from('fixture only, not executed'),sha=crypto.createHash('sha256').update(data).digest('hex');
+ const names=['yt-dlp.exe','ffmpeg.exe','ffprobe.exe'];
+ for(const name of names)await fs.writeFile(path.join(folder,name),data);
+ const c={schema:1,ytDlp:'Tools/TakeoverHost/'+names[0],ytDlpSha256:sha,ffmpeg:'Tools/TakeoverHost/'+names[1],ffmpegSha256:sha,ffprobe:'Tools/TakeoverHost/'+names[2],ffprobeSha256:sha};
+ await fs.writeFile(path.join(folder,'media-tools.json'),JSON.stringify(c));
+ const opts=await mediaOptions(root,'https://example.test/video');assert.equal(opts.ytDlp,path.join(folder,names[0]));
+ await fs.writeFile(path.join(folder,names[0]),'changed');
+ await assert.rejects(mediaOptions(root,'https://example.test/video'),/MEDIA_TOOL_INTEGRITY/);
+});
