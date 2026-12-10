@@ -19,6 +19,8 @@ function receiveRequestAndControl() {
   else controller.abort();
  }
  function handleLine(raw){
+  // Legacy Windows StreamWriter may emit a UTF-8 BOM before the first JSON frame.
+  if(!accepted && raw.charCodeAt(0)===0xFEFF)raw=raw.slice(1);
   if(!raw.trim())return;
   if(Buffer.byteLength(raw,'utf8')>MAX_BYTES){finishError(new Error('REQUEST_TOO_LARGE'));return;}
   let message;
