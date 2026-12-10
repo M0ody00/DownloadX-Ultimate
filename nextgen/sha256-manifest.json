@@ -246,8 +246,8 @@
     },
     {
       "path": "extension/chromium-real.e2e.mjs",
-      "bytes": 6292,
-      "sha256": "bf81db697409ab9592cbdf2ad4f6756cc24084460ee8751b15111cbb3ffa8f90"
+      "bytes": 8450,
+      "sha256": "ed3b88e3d0a42b1f5f439b5095df4c1d65eacb0109a52716f2bb9ffbd7bffbfe"
     },
     {
       "path": "extension/edge/README.md",
@@ -256,13 +256,23 @@
     },
     {
       "path": "extension/edge/background.js",
-      "bytes": 6415,
-      "sha256": "ea606be9ce8f23032341f3f4fcb8c2bbac17552ef11d50c847398463893b4665"
+      "bytes": 9725,
+      "sha256": "f54e8740e055d5f130d2e1975f65ee8f50ab88b3362f89ca2331f033d8d4b26f"
     },
     {
       "path": "extension/edge/capture-policy.mjs",
       "bytes": 2424,
       "sha256": "856ae28460ab85059e4e3adc38a8c7b76fa2ade8fe2badd4c638e98ac45b8170"
+    },
+    {
+      "path": "extension/edge/download-dialog.html",
+      "bytes": 1732,
+      "sha256": "460e3791eccb14be89dc8c9729fea24393fcc5741595dba40d303c78e005d7bd"
+    },
+    {
+      "path": "extension/edge/download-dialog.js",
+      "bytes": 3421,
+      "sha256": "9cd81c7e3d0ee3a32fa5af6afb66f68d6e860bb4bd8b45e0627a918f41b8f0e1"
     },
     {
       "path": "extension/edge/manifest.json",
@@ -281,8 +291,8 @@
     },
     {
       "path": "extension/edge/video-overlay.js",
-      "bytes": 2282,
-      "sha256": "d6545e0d4316cd5221eb8c40e709769f8b3d2a4fcc794f9fcd8d065011c69e38"
+      "bytes": 8403,
+      "sha256": "bb14403c99188d252606c5d9a58230ce76b851624a5b055d83c599ce55b768bf"
     },
     {
       "path": "extension/firefox.test.mjs",
@@ -296,8 +306,8 @@
     },
     {
       "path": "extension/firefox/background.js",
-      "bytes": 6467,
-      "sha256": "0de929ef9b38e9434863f62592f7b93b4911b37a2c1d3406cb2a1f2d6a926dfa"
+      "bytes": 6755,
+      "sha256": "dce31f97ed7ab4c7a0f0c206f0592ebc7c57f310e46a44f72177292dfe0e96bb"
     },
     {
       "path": "extension/firefox/manifest.json",
@@ -321,23 +331,33 @@
     },
     {
       "path": "extension/firefox/video-overlay.js",
-      "bytes": 2305,
-      "sha256": "ba474484c529ffec1b7cc15f3d6ecd27a0e684f3a017ee6c3eef37a7a76c0903"
+      "bytes": 8403,
+      "sha256": "bb14403c99188d252606c5d9a58230ce76b851624a5b055d83c599ce55b768bf"
     },
     {
       "path": "extension/mv3.test.mjs",
-      "bytes": 6326,
-      "sha256": "fb40ca61aca3e61ea1f32f6e03e7c2db7e5cfaf76f20e4dd253a468d2416f03d"
+      "bytes": 9111,
+      "sha256": "e3054a9bc19ca08a5d7eaca4e2f26a3ec676967a268d564d12e3649ed7394729"
     },
     {
       "path": "extension/mv3/background.js",
-      "bytes": 6415,
-      "sha256": "ea606be9ce8f23032341f3f4fcb8c2bbac17552ef11d50c847398463893b4665"
+      "bytes": 9725,
+      "sha256": "f54e8740e055d5f130d2e1975f65ee8f50ab88b3362f89ca2331f033d8d4b26f"
     },
     {
       "path": "extension/mv3/capture-policy.mjs",
       "bytes": 2424,
       "sha256": "856ae28460ab85059e4e3adc38a8c7b76fa2ade8fe2badd4c638e98ac45b8170"
+    },
+    {
+      "path": "extension/mv3/download-dialog.html",
+      "bytes": 1732,
+      "sha256": "460e3791eccb14be89dc8c9729fea24393fcc5741595dba40d303c78e005d7bd"
+    },
+    {
+      "path": "extension/mv3/download-dialog.js",
+      "bytes": 3421,
+      "sha256": "9cd81c7e3d0ee3a32fa5af6afb66f68d6e860bb4bd8b45e0627a918f41b8f0e1"
     },
     {
       "path": "extension/mv3/manifest.json",
@@ -356,8 +376,8 @@
     },
     {
       "path": "extension/mv3/video-overlay.js",
-      "bytes": 2282,
-      "sha256": "d6545e0d4316cd5221eb8c40e709769f8b3d2a4fcc794f9fcd8d065011c69e38"
+      "bytes": 8403,
+      "sha256": "bb14403c99188d252606c5d9a58230ce76b851624a5b055d83c599ce55b768bf"
     },
     {
       "path": "integration/BrowserSessionHistory.cs",
