@@ -4,6 +4,7 @@ using System;
 using System.IO;
 using System.Diagnostics;
 using System.Threading;
+using System.Text;
 using System.Web.Script.Serialization;
 using System.Collections.Generic;
 namespace DownloadXDesktop {
@@ -21,6 +22,10 @@ namespace DownloadXDesktop {
     string worker=Path.Combine(root,"Source","NextGen","integration","takeover-host.mjs");
     if(!Path.IsPathRooted(node)||!File.Exists(node)||!File.Exists(worker)||
        (File.GetAttributes(node)&FileAttributes.ReparsePoint)!=0)return 4;
+    // Framework 4.x creates a StreamWriter for redirected input. Use a BOM-free encoding
+    // before starting it; otherwise the preamble corrupts the binary native frame.
+    Console.InputEncoding=new UTF8Encoding(false);
+    Console.OutputEncoding=new UTF8Encoding(false);
     child=new Process{StartInfo=new ProcessStartInfo{
      FileName=node,Arguments="\""+worker+"\"",WorkingDirectory=root,
      UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,
