@@ -169,3 +169,35 @@ test('credentials embedded in URL are rejected', async () => {
     url: origin.replace('http://', 'http://user:secret@') + '/file',
   })), /Credentials embedded/);
 });
+
+test('redirected full and segmented downloads never reattach original origin credentials', async () => {
+  const received = [];
+  const secondary = http.createServer((req, res) => {
+    received.push(req.headers);
+    body(req, res, req.url);
+  });
+  await new Promise(resolve => secondary.listen(0, '127.0.0.1', resolve));
+  const primary = http.createServer((req, res) => {
+    res.writeHead(302, { location: `http://127.0.0.1:${secondary.address().port}${req.url}` });
+    res.end();
+  });
+  await new Promise(resolve => primary.listen(0, '127.0.0.1', resolve));
+  try {
+    for (const endpoint of ['/file', '/single']) {
+      const target = output('origin-guard-' + endpoint.slice(1) + '.bin');
+      await downloadFile({ url: `http://127.0.0.1:${primary.address().port}${endpoint}`,
+        output: target, chunkBytes: 32768, concurrency: 3, expectedSha256: hash(data),
+        headers: { Authorization: 'Bearer TEST', Cookie: 'session=TEST', 'X-Api-Key': 'TEST' } });
+      assert.equal(hash(await fs.readFile(target)), hash(data));
+    }
+    assert.ok(received.length > 5);
+    for (const headers of received) {
+      assert.equal(headers.authorization, undefined);
+      assert.equal(headers.cookie, undefined);
+      assert.equal(headers['x-api-key'], undefined);
+    }
+  } finally {
+    await new Promise(resolve => primary.close(resolve));
+    await new Promise(resolve => secondary.close(resolve));
+  }
+});
