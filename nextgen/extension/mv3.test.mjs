@@ -6,11 +6,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const dir=path.join(path.dirname(fileURLToPath(import.meta.url)),'mv3');
 function event(){const listeners=[];return {addListener:f=>listeners.push(f),trigger:(...args)=>Promise.all(listeners.map(f=>f(...args)))};}
 function stubChrome(initial={}){
- const listeners={};for(const key of ['downloadChanged','downloads','onInstalled','onStartup','onMessage','context','storage','requests','tabs'])listeners[key]=event();
- const sent=[],sessionDownloads=[],downloadItems=new Map();const saved={autoCapture:true,excludedHosts:[],language:'ar',...initial};
+ const listeners={};for(const key of ['tabUpdated','downloadChanged','downloads','onInstalled','onStartup','onMessage','context','storage','requests','tabs'])listeners[key]=event();
+ const sent=[],sessionDownloads=[],downloadItems=new Map(),windows=[],badges=[],messages=[];const saved={autoCapture:true,excludedHosts:[],language:'ar',...initial};
  const session=new Map();let canceled=0;
  globalThis.chrome={
-  runtime:{id:'dx-test',onInstalled:listeners.onInstalled,onStartup:listeners.onStartup,onMessage:listeners.onMessage,lastError:null,
+  runtime:{id:'dx-test',getURL:p=>'chrome-extension://dx-test/'+p,onInstalled:listeners.onInstalled,onStartup:listeners.onStartup,onMessage:listeners.onMessage,lastError:null,
    sendNativeMessage:(host,message,cb)=>{sent.push({host,message});cb({ok:true});}},
   downloads:{onCreated:listeners.downloads,onChanged:listeners.downloadChanged,search:async ({id})=>downloadItems.has(id)?[downloadItems.get(id)]:[],download:async o=>{sessionDownloads.push(o);return 99;},cancel:()=>{canceled++}},
   contextMenus:{onClicked:listeners.context,removeAll:async()=>{},create:()=>{},update:(_id,_data,cb)=>cb?.()},
@@ -18,9 +18,11 @@ function stubChrome(initial={}){
     session:{get:async key=>({[key]:session.get(key)}),set:async data=>{for(const [k,v] of Object.entries(data))session.set(k,v);},remove:async key=>session.delete(key)},
     onChanged:listeners.storage},
   webRequest:{onCompleted:listeners.requests},
-  tabs:{onRemoved:listeners.tabs},
+  tabs:{onRemoved:listeners.tabs,onUpdated:listeners.tabUpdated,sendMessage:async(id,msg)=>messages.push({id,msg})},
+  windows:{create:async options=>{windows.push(options);return {id:123};}},
+  action:{setBadgeText:async options=>badges.push(options)},
  };
- return {listeners,sent,saved,session,sessionDownloads,downloadItems,getCanceled:()=>canceled};
+ return {listeners,sent,saved,session,sessionDownloads,downloadItems,windows,badges,messages,getCanceled:()=>canceled};
 }
 
 const manifest=JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
@@ -33,14 +35,15 @@ test('extension candidate is self-contained MV3, uses local module, and has no c
  assert.ok((await fs.stat(path.join(dir,'capture-policy.mjs'))).isFile());
 });
 
-test('recognized download is handed to DownloadX and original browser download remains',async()=>{
+test('recognized download opens file info automatically and preserves browser download',async()=>{
  const stub=stubChrome();await import(pathToFileURL(path.join(dir,'background.js')).href+'?test1');
  await stub.listeners.downloads.trigger({id:701,url:'https://files.example.net/test.zip',mime:'application/zip'});
- assert.equal(stub.sent.length,1);
- assert.equal(stub.sent[0].message.type,'capture');
+ assert.equal(stub.windows.length,1);
+ assert.equal(stub.windows[0].url,'chrome-extension://dx-test/download-dialog.html?id=701');
+ assert.equal(stub.sent.length,0);
  assert.equal(stub.getCanceled(),0);
  await stub.listeners.downloads.trigger({id:701,url:'https://files.example.net/test.zip',mime:'application/zip'});
- assert.equal(stub.sent.length,1,'duplicate browser event must not duplicate capture');
+ assert.equal(stub.windows.length,1,'duplicate browser event must not duplicate dialog');
 });
 
 test('blocked host and non-HTTP data URLs cannot be captured',async()=>{
@@ -88,4 +91,36 @@ test('native session receipt is sent only for completed own downloads and contai
  stub.downloadItems.set(100,{...item,id:100,byExtensionId:'different'});
  await stub.listeners.downloadChanged.trigger({id:100,state:{current:'complete'}});
  assert.equal(stub.sent.length,1);
+});
+
+test('auto dialog supports any HTTP file, excludes private and blocked sites, never leaks URL in window address',async()=>{
+ const stub=stubChrome({excludedHosts:['.blocked.example']});
+ await import(pathToFileURL(path.join(dir,'background.js')).href+'?dialogall');
+ await stub.listeners.downloads.trigger({id:1,url:'https://example.org/get?id=secret',mime:'application/x-unknown'});
+ await stub.listeners.downloads.trigger({id:2,url:'https://x.blocked.example/file.zip'});
+ await stub.listeners.downloads.trigger({id:3,url:'https://example.org/private.zip',incognito:true});
+ assert.equal(stub.windows.length,1);
+ assert.equal(stub.windows[0].url,'chrome-extension://dx-test/download-dialog.html?id=1');
+ assert.equal(stub.sent.length,0);assert.equal(stub.getCanceled(),0);
+});
+test('extension dialog must be the sender and clicking it explicitly hands off the original link',async()=>{
+ const stub=stubChrome();
+ await import(pathToFileURL(path.join(dir,'background.js')).href+'?dialogstart');
+ stub.downloadItems.set(9,{id:9,url:'https://example.org/file'});
+ async function request(sender){return new Promise(resolve=>{void stub.listeners.onMessage.trigger({type:'download-dialog-start',id:9},sender,resolve);});}
+ assert.equal((await request({url:'https://example.org/'})).ok,false);
+ assert.equal((await request({url:'chrome-extension://dx-test/download-dialog.html?id=9'})).ok,true);
+ assert.equal(stub.sent.length,1);assert.equal(stub.sent[0].message.source,'download-dialog');
+});
+test('MIME discovery recognizes extensionless audio and excludes stream fragments, clears navigation',async()=>{
+ const stub=stubChrome();
+ await import(pathToFileURL(path.join(dir,'background.js')).href+'?mimes');
+ await stub.listeners.requests.trigger({tabId:8,url:'https://example.org/track',statusCode:200,responseHeaders:[{name:'Content-Type',value:'audio/mpeg'}]});
+ await stub.listeners.requests.trigger({tabId:8,url:'https://example.org/fragment.m4s',statusCode:200,responseHeaders:[{name:'Content-Type',value:'video/mp4'}]});
+ assert.deepEqual(stub.session.get('media_8'),['https://example.org/track']);
+ assert.equal(stub.badges.at(-1).text,'1');
+ assert.equal(stub.messages.at(-1).msg.type,'dx-media-update');
+ await stub.listeners.tabUpdated.trigger(8,{status:'loading'});
+ assert.equal(stub.session.has('media_8'),false);
+ assert.equal(stub.badges.at(-1).text,'');
 });
