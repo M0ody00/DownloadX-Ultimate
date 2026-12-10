@@ -24,7 +24,7 @@ test('real child process structured JSON catalog returns only safe metadata',asy
 test('quality ceilings never fall back to unrestricted higher resolution',()=>{
  for(const quality of ['2160','1440','1080','720','480','360','240']){const args=planVideoCommand({...base,quality}).args;const selector=args[args.indexOf('-f')+1];assert.ok(selector.includes('height<='+quality));assert.ok(!selector.endsWith('/b'));}
  assert.throws(()=>planVideoCommand({...base,formatId:'137+140'}));
- assert.match(planVideoCommand({...base,formatId:'137'}).args.join(' '),/format_id=137/);
+ assert.match(planVideoCommand({...base,formatId:'137'}).args.join(' '),/format_id='137'/);
  assert.ok(planVideoCommand({...base,mode:'catalog'}).args.includes('--skip-download'));
  assert.throws(()=>planVideoCommand({...base,quality:'constructor'}));
 });
@@ -35,9 +35,17 @@ test('IPC catalog enforces analysis-only mode and returns safe catalog',async()=
 
 test('catalog stream kinds select precisely the observed format without unrelated quality fallback',()=>{
  const selector=options=>{const a=planVideoCommand({...base,formatId:'137',...options}).args;return a[a.indexOf('-f')+1]};
- assert.equal(selector({formatKind:'combined'}),'all[format_id=137]');
- assert.equal(selector({formatKind:'audio'}),'all[format_id=137]');
- assert.equal(selector({formatKind:'unknown'}),'all[format_id=137]');
- assert.equal(selector({formatKind:'video'}),'all[format_id=137]+ba/all[format_id=137]');
+ assert.equal(selector({formatKind:'combined'}),"all[format_id='137']");
+ assert.equal(selector({formatKind:'audio'}),"all[format_id='137']");
+ assert.equal(selector({formatKind:'unknown'}),"all[format_id='137']");
+ assert.equal(selector({formatKind:'video'}),"all[format_id='137']+ba/all[format_id='137']");
  assert.throws(()=>selector({formatKind:'arbitrary'}));
+});
+
+test('numeric and nonnumeric format IDs are always literal string filters for older yt-dlp',()=>{
+ for(const id of ['400','001','hls-360','audio.1','best']){
+  const a=planVideoCommand({...base,formatId:id,formatKind:'combined'}).args;
+  assert.equal(a[a.indexOf('-f')+1],"all[format_id='"+id+"']");
+ }
+ for(const id of ["4'00",'400+800','a]'])assert.throws(()=>planVideoCommand({...base,formatId:id}));
 });
