@@ -94,7 +94,11 @@ export class TransferTransport {
       req.once('timeout', () => req.destroy(new Error('Download request timed out')));
       if (signal) {
         if (signal.aborted) req.destroy(signal.reason instanceof Error ? signal.reason : new Error('Canceled'));
-        else signal.addEventListener('abort', () => req.destroy(new Error('Canceled')), { once: true });
+        else {
+          const abort = () => req.destroy(new Error('Canceled'));
+          signal.addEventListener('abort', abort, { once: true });
+          req.once('close', () => signal.removeEventListener('abort', abort));
+        }
       }
       req.end();
     });
@@ -126,7 +130,10 @@ export class TransferTransport {
       if (signal) {
         const abort = () => stream.close(http2.constants.NGHTTP2_CANCEL);
         if (signal.aborted) abort();
-        else signal.addEventListener('abort', abort, { once: true });
+        else {
+          signal.addEventListener('abort', abort, { once: true });
+          stream.once('close', () => signal.removeEventListener('abort', abort));
+        }
       }
     });
   }
