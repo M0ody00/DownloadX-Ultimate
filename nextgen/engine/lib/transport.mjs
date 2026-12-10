@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import http2 from 'node:http2';
+import { CurlTransferBackend } from './advanced-transport.mjs';
 import { HttpConnectAgent, parseProxy, usesProxy } from './proxy.mjs';
 import { Socks5HttpAgent, Socks5HttpsAgent } from './socks5.mjs';
 
@@ -13,7 +14,9 @@ export function stripOriginCredentials(headers) {
 const timeoutError = () => Object.assign(new Error('Download request timed out'), { code: 'ETIMEDOUT' });
 
 export class TransferTransport {
-  constructor({ timeoutMs = 30000, concurrency = 6, allowHttp2 = true, tlsOptions = {}, proxy = null } = {}) {
+  constructor({ timeoutMs = 30000, concurrency = 6, allowHttp2 = true, tlsOptions = {}, proxy = null, advancedTransport = null } = {}) {
+    if (advancedTransport && (proxy || Object.keys(tlsOptions).length)) throw new Error('ADVANCED_TRANSPORT_REQUIRES_EXPLICIT_PROXY_AND_CA_OPTIONS');
+    this.advanced = advancedTransport ? new CurlTransferBackend(advancedTransport, { timeoutMs }) : null;
     this.timeoutMs = timeoutMs;
     this.allowHttp2 = allowHttp2;
     this.tlsOptions = tlsOptions;
@@ -172,7 +175,7 @@ export class TransferTransport {
       if (signal?.aborted) throw new Error('Canceled');
       const origin = current.origin;
       let reply;
-      const session = await this.getH2(origin, current);
+      const session = this.advanced ? null : await this.getH2(origin, current);
       if (this.closed) throw new Error('Transport closed');
       if (signal?.aborted) throw new Error('Canceled');
       if (session) {
@@ -184,7 +187,8 @@ export class TransferTransport {
           if (session.destroyed || session.closed) this.sessions.delete(origin);
         }
       }
-      if (!reply) reply = await this.oneHttp1(current.href, { method, headers: fields, signal });
+      if (!reply) reply = this.advanced ? await this.advanced.request(current.href, { method, headers: fields, signal }) :
+        await this.oneHttp1(current.href, { method, headers: fields, signal });
       if (!REDIRECTS.has(reply.status)) return { ...reply, finalUrl: current.href, crossedOrigin };
       const location = reply.headers.location;
       reply.stream.resume(); // drain to return the connection to its keep-alive pool
@@ -205,6 +209,7 @@ export class TransferTransport {
 
   close() {
     this.closed = true;
+    this.advanced?.close();
     for (const s of this.connectingSessions) try { s.destroy(); } catch {}
     this.connectingSessions.clear();
     for (const s of this.sessions.values()) try { s.destroy(); } catch {}
