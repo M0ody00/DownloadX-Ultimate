@@ -145,10 +145,11 @@
     {
       "id": "stress",
       "feature": "Real 1GB-100GB integrity, power-loss and throttled network test",
-      "implementedIn": "none",
+      "implementedIn": "partial-hosted-1GiB-stress",
       "offlineTests": false,
       "windowsIntegrated": false,
-      "productionCertified": false
+      "productionCertified": false,
+      "evidence": "1 GiB on Windows and Linux: paced fixture, HTTP 503, pause/resume and SHA256 passed. 100 GiB and actual power loss remain unverified."
     },
     {
       "id": "link-renewal",
@@ -188,7 +189,8 @@
       "implementedIn": "offline-v6",
       "offlineTests": true,
       "windowsIntegrated": false,
-      "productionCertified": false
+      "productionCertified": false,
+      "evidence": "Hosted Windows C# to Node runtime download, pause/resume and SHA256 passed. WinForms wiring remains pending."
     },
     {
       "id": "global-speed",
@@ -216,11 +218,12 @@
     },
     {
       "id": "chromium-real",
-      "feature": "Real isolated Chromium smoke test (environment policy blocked)",
-      "implementedIn": "test-harness-v6",
-      "offlineTests": false,
+      "feature": "Real isolated Chromium smoke test",
+      "implementedIn": "hosted-chromium-smoke",
+      "offlineTests": true,
       "windowsIntegrated": false,
-      "productionCertified": false
+      "productionCertified": false,
+      "evidence": "Run 29 passed; native host and installed browser profiles remain untested."
     },
     {
       "id": "conditional-site-assets",
@@ -238,5 +241,12 @@
       "windowsIntegrated": false,
       "productionCertified": false
     }
-  ]
+  ],
+  "cloudEvidence": {
+    "runId": 48509971780,
+    "commit": "2c7c4ec8df22f667f2330909712a6a2bfbf01073",
+    "scope": "Hosted QA only; not installed application certification",
+    "sourceTestsPassedPerOS": 165,
+    "archivePublished": true
+  }
 }
