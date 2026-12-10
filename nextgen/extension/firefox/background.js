@@ -92,11 +92,13 @@
     const old=mediaByTab.get(evt.tabId)||[];
     mediaByTab.set(evt.tabId,[evt.url,...old.filter(u=>u!==evt.url)].slice(0,30));
     if(mediaByTab.size>60)mediaByTab.delete(mediaByTab.keys().next().value);
+    if(browser.tabs.sendMessage)browser.tabs.sendMessage(evt.tabId,{type:'dx-media-update',urls:mediaByTab.get(evt.tabId)||[]}).catch(()=>{});
   },{urls:['http://*/*','https://*/*']});
   browser.tabs.onRemoved.addListener(tabId=>mediaByTab.delete(tabId));
-  browser.runtime.onMessage.addListener(async message=>{
+  browser.tabs.onUpdated?.addListener((id,change)=>{if(change.status==='loading'||change.url)mediaByTab.delete(id);});
+  browser.runtime.onMessage.addListener(async (message,sender)=>{
     if(message?.type==='capture'||message?.type==='video')return native(message.url,message.type,'firefox-popup-or-overlay');
-    if(message?.type==='media')return {urls:mediaByTab.get(message.tabId)||[]};
+    if(message?.type==='media')return {urls:mediaByTab.get(sender?.tab?.id??message.tabId)||[]};
     return {ok:false,message:'Unsupported message'};
   });
 })();
