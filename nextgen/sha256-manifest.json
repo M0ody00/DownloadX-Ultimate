@@ -46,8 +46,8 @@
     },
     {
       "path": "docs/ACCEPTANCE-MATRIX.json",
-      "bytes": 8619,
-      "sha256": "541946236fd95dea2d7abc73ebaccb0b78ca80f596caae9c299e45cd2be1a753"
+      "bytes": 9426,
+      "sha256": "b7193ce1832de9ee1ad2bb81ec652e866ff094924d865a67892181356ce7bc2e"
     },
     {
       "path": "docs/ADVANCED-CONNECTIVITY.md",
@@ -256,8 +256,8 @@
     },
     {
       "path": "extension/chromium-real.e2e.mjs",
-      "bytes": 15764,
-      "sha256": "4cb464e1ec5b0ed2f38b5d54e63b88f1b849a18cfe93093f3b2409da5f5d2ed5"
+      "bytes": 16528,
+      "sha256": "db1f1b0fde1e6467c125cae7f8da6a06b8f551bf1b1be84fe0d14dbc3c34ede9"
     },
     {
       "path": "extension/edge/README.md",
@@ -266,8 +266,8 @@
     },
     {
       "path": "extension/edge/background.js",
-      "bytes": 12329,
-      "sha256": "e55a3e65f05e560ce8f10a8145985fad26ef693edf1bba4386229671d4a3ff80"
+      "bytes": 13710,
+      "sha256": "3cba4de43c3614829a613c16356c13794c53ab273c25df85ed338930ff815f96"
     },
     {
       "path": "extension/edge/capture-policy.mjs",
@@ -291,8 +291,13 @@
     },
     {
       "path": "extension/edge/manifest.json",
-      "bytes": 886,
-      "sha256": "0c53fa529bf4f74cf9c9846267c932cbca0e5edeefb273c68273d09daa782c31"
+      "bytes": 912,
+      "sha256": "b4ff2e5c41173ed2af7ae450c7762b5c7a7b57d34423d182837baa7df84b529e"
+    },
+    {
+      "path": "extension/edge/media-metadata.mjs",
+      "bytes": 1994,
+      "sha256": "52ad12ac874403e54e08b61a22cba2171f71809bfb8192fc96d37272ab069cda"
     },
     {
       "path": "extension/edge/popup.html",
@@ -301,18 +306,18 @@
     },
     {
       "path": "extension/edge/popup.js",
-      "bytes": 9310,
-      "sha256": "1968c3f4bedc894c703fee1bdb73c7c421a3f8b7d2cee21e68f30fd8d536bb75"
+      "bytes": 9854,
+      "sha256": "d2bab97cb0db9d85ff6aa3b3dfbbbcbeae38ee47f783d30cfb469879e98a3061"
     },
     {
       "path": "extension/edge/takeover.mjs",
-      "bytes": 9510,
-      "sha256": "e39ebce923199b51c5a30b85873041a601cb74822a361cc4351e53e3cff44ec9"
+      "bytes": 10317,
+      "sha256": "15a20dc27366211c31db8ce82fd0450082b8b53a1d18501975f887fcd71063d3"
     },
     {
       "path": "extension/edge/video-overlay.js",
-      "bytes": 8403,
-      "sha256": "bb14403c99188d252606c5d9a58230ce76b851624a5b055d83c599ce55b768bf"
+      "bytes": 10352,
+      "sha256": "e7690a290011dc61646a5f4e850123e396694ad4543447e3f5d6922fb32c5810"
     },
     {
       "path": "extension/firefox.test.mjs",
@@ -351,8 +356,8 @@
     },
     {
       "path": "extension/firefox/video-overlay.js",
-      "bytes": 8403,
-      "sha256": "bb14403c99188d252606c5d9a58230ce76b851624a5b055d83c599ce55b768bf"
+      "bytes": 10352,
+      "sha256": "e7690a290011dc61646a5f4e850123e396694ad4543447e3f5d6922fb32c5810"
     },
     {
       "path": "extension/integration-monitor.test.mjs",
@@ -360,14 +365,19 @@
       "sha256": "601405eb6bf300dc860cad009d1c46f1588b89754111880391c8a3879faa881a"
     },
     {
+      "path": "extension/media-metadata.test.mjs",
+      "bytes": 1755,
+      "sha256": "d56c044ba97a3bca6785fd6d4e71d029327c19cc63e60bfe6899f88baf8d79bf"
+    },
+    {
       "path": "extension/mv3.test.mjs",
-      "bytes": 9097,
-      "sha256": "d7baaea112aefbf2b162af6fa7e0c4fb6d617a52e6a443d5ec41b6756d56dc91"
+      "bytes": 10446,
+      "sha256": "53a322563f67209a59291fc367c35d5a1851f3ebc13960797e0d8b7aa52ef530"
     },
     {
       "path": "extension/mv3/background.js",
-      "bytes": 12329,
-      "sha256": "e55a3e65f05e560ce8f10a8145985fad26ef693edf1bba4386229671d4a3ff80"
+      "bytes": 13710,
+      "sha256": "3cba4de43c3614829a613c16356c13794c53ab273c25df85ed338930ff815f96"
     },
     {
       "path": "extension/mv3/capture-policy.mjs",
@@ -391,8 +401,13 @@
     },
     {
       "path": "extension/mv3/manifest.json",
-      "bytes": 896,
-      "sha256": "298da7552c9505a15fbddcf791f43c3da623313e8b6f36a459fb14751fc6f47d"
+      "bytes": 922,
+      "sha256": "1b17283dc92c39b7fdf1e16d454f419dd76db2c78a11dc47287524f0780b5f0e"
+    },
+    {
+      "path": "extension/mv3/media-metadata.mjs",
+      "bytes": 1994,
+      "sha256": "52ad12ac874403e54e08b61a22cba2171f71809bfb8192fc96d37272ab069cda"
     },
     {
       "path": "extension/mv3/popup.html",
@@ -401,23 +416,23 @@
     },
     {
       "path": "extension/mv3/popup.js",
-      "bytes": 9310,
-      "sha256": "1968c3f4bedc894c703fee1bdb73c7c421a3f8b7d2cee21e68f30fd8d536bb75"
+      "bytes": 9854,
+      "sha256": "d2bab97cb0db9d85ff6aa3b3dfbbbcbeae38ee47f783d30cfb469879e98a3061"
     },
     {
       "path": "extension/mv3/takeover.mjs",
-      "bytes": 9510,
-      "sha256": "e39ebce923199b51c5a30b85873041a601cb74822a361cc4351e53e3cff44ec9"
+      "bytes": 10317,
+      "sha256": "15a20dc27366211c31db8ce82fd0450082b8b53a1d18501975f887fcd71063d3"
     },
     {
       "path": "extension/mv3/video-overlay.js",
-      "bytes": 8403,
-      "sha256": "bb14403c99188d252606c5d9a58230ce76b851624a5b055d83c599ce55b768bf"
+      "bytes": 10352,
+      "sha256": "e7690a290011dc61646a5f4e850123e396694ad4543447e3f5d6922fb32c5810"
     },
     {
       "path": "extension/takeover.test.mjs",
-      "bytes": 4604,
-      "sha256": "95594a5c2672a024d7fefec76176307ef478d8f8e8b4b5c023c02412f64e7630"
+      "bytes": 5406,
+      "sha256": "52ef92525f3c8ed1ce4ea8d475abec68de9be6bc62165a64460909ed8f6f2d20"
     },
     {
       "path": "integration/BrowserSessionHistory.cs",
