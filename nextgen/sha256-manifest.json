@@ -251,8 +251,8 @@
     },
     {
       "path": "extension/chromium-real.e2e.mjs",
-      "bytes": 13262,
-      "sha256": "8c2443227815ef191de66eed5f35d56ea5a8fdf4d242bba7ada2e93d6db6d72c"
+      "bytes": 13282,
+      "sha256": "cd3fbc3dae76dd5952790ffe68bcc90306ff5d7cf969e9a376547276910ed4f8"
     },
     {
       "path": "extension/edge/README.md",
@@ -466,8 +466,8 @@
     },
     {
       "path": "integration/takeover-host.test.mjs",
-      "bytes": 5131,
-      "sha256": "8a64bcb69ec9f518edfcd1d92b2a8fdf51dc6146f6e10f3cdaa98855e8e2496e"
+      "bytes": 5150,
+      "sha256": "256c7700d50fd9d549579e749c94e2fded272e4b1ab08787f99e1b1096a50051"
     },
     {
       "path": "nextgen.mjs",
