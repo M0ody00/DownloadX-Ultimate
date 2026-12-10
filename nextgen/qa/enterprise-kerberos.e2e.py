@@ -153,7 +153,7 @@ with tempfile.TemporaryDirectory(prefix="dx-kerberos-") as tmp:
         cmd(["/usr/bin/kvno",SERVICE],env)
         creds=gssapi.Credentials(name=gssapi.Name(SERVICE,name_type=gssapi.NameType.kerberos_principal),usage="accept",store={"keytab":str(d/"service.keytab")})
         # Verify service principal and ticket independently, before exercising curl.
-        initiator=gssapi.SecurityContext(name=gssapi.Name("HTTP@localhost",name_type=gssapi.NameType.hostbased_service),usage="init",mech=gssapi.OID.from_int_seq("1.3.6.1.5.5.2"))
+        initiator=gssapi.SecurityContext(name=gssapi.Name("HTTP@localhost",name_type=gssapi.NameType.hostbased_service),usage="initiate",mech=gssapi.OID.from_int_seq("1.3.6.1.5.5.2"))
         acceptor=gssapi.SecurityContext(creds=creds,usage="accept")
         response=acceptor.step(initiator.step())
         if response:initiator.step(response)
