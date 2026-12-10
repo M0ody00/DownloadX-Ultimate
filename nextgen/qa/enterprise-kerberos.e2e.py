@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import gssapi
+import sys
 
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 DATA=b"downloadx-kerberos-fixture:"*4096
@@ -65,7 +66,8 @@ class Proxy(socketserver.StreamRequestHandler):
                 key,value=line.split(b":",1)
                 headers[key.lower()]=value.strip()
             value=headers.get(b"proxy-authorization",b"")
-            if not value.startswith(b"Negotiate "):
+            if not value.lower().startswith(b"negotiate "):
+                self.server.challenges+=1
                 self.wfile.write(b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Negotiate\r\nContent-Length: 0\r\nConnection: keep-alive\r\n\r\n")
                 self.wfile.flush();continue
             try:
@@ -77,7 +79,9 @@ class Proxy(socketserver.StreamRequestHandler):
                     self.wfile.flush();continue
                 if str(context.initiator_name)!=CLIENT:
                     raise RuntimeError("Unexpected fixture identity")
-            except Exception:
+            except Exception as error:
+                # Fixture-only diagnostics: never print any authorization header or ticket.
+                print("KERBEROS_FIXTURE_ACCEPT_ERROR",type(error).__name__,str(error)[:240],file=sys.stderr,flush=True)
                 self.wfile.write(b"HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");return
             self.server.authenticated+=1
             upstream=socket.create_connection(("127.0.0.1",self.server.origin.server_port),timeout=15)
@@ -111,6 +115,8 @@ with tempfile.TemporaryDirectory(prefix="dx-kerberos-") as tmp:
  rdns = false
  dns_canonicalize_hostname = false
  udp_preference_limit = 1
+[domain_realm]
+ localhost = {REALM}
 [realms]
  {REALM} = {{
   kdc = 127.0.0.1:{port}
@@ -144,9 +150,17 @@ with tempfile.TemporaryDirectory(prefix="dx-kerberos-") as tmp:
             except subprocess.CalledProcessError:time.sleep(.25)
         else:raise RuntimeError("Fixture Kerberos ticket unavailable")
         os.environ.update({k:env[k] for k in ("KRB5_CONFIG","KRB5_KDC_PROFILE","KRB5CCNAME","KRB5_KTNAME")})
-        creds=gssapi.Credentials(name=gssapi.Name(SERVICE,name_type=gssapi.NameType.kerberos_principal),usage="accept")
+        cmd(["/usr/bin/kvno",SERVICE],env)
+        creds=gssapi.Credentials(name=gssapi.Name(SERVICE,name_type=gssapi.NameType.kerberos_principal),usage="accept",store={"keytab":str(d/"service.keytab")})
+        # Verify service principal and ticket independently, before exercising curl.
+        initiator=gssapi.SecurityContext(name=gssapi.Name("HTTP@localhost",name_type=gssapi.NameType.hostbased_service),usage="init",mech=gssapi.OID.from_int_seq("1.3.6.1.5.5.2"))
+        acceptor=gssapi.SecurityContext(creds=creds,usage="accept")
+        response=acceptor.step(initiator.step())
+        if response:initiator.step(response)
+        assert acceptor.complete and str(acceptor.initiator_name)==CLIENT
+        print("KERBEROS_FIXTURE_PRINCIPAL_PASS",flush=True)
         origin=http.server.ThreadingHTTPServer(("127.0.0.1",0),Origin);origin.requests=0
-        proxy=Threaded(("127.0.0.1",0),Proxy);proxy.creds=creds;proxy.origin=origin;proxy.authenticated=0
+        proxy=Threaded(("127.0.0.1",0),Proxy);proxy.creds=creds;proxy.origin=origin;proxy.authenticated=0;proxy.challenges=0
         for server in (origin,proxy):threading.Thread(target=server.serve_forever,daemon=True).start()
         env.update(DX_PROXY="http://localhost:"+str(proxy.server_address[1]),
                    DX_ORIGIN="http://127.0.0.1:"+str(origin.server_port)+"/file",
@@ -159,7 +173,7 @@ advancedTransport:{mode:'enterprise',curlPath:'/usr/bin/curl',proxyUrl:process.e
 proxyAuth:'negotiate',useDefaultCredentials:true}});
 assert.ok(r.bytes>0);"""
         run=subprocess.run(["node","--input-type=module"],input=script.encode(),cwd=ROOT,env=env,timeout=90)
-        if run.returncode:raise RuntimeError("DownloadX Kerberos transfer failed")
+        if run.returncode:raise RuntimeError(f"DownloadX Kerberos transfer failed: challenges={proxy.challenges} accepted={proxy.authenticated}")
         assert (d/"result.bin").read_bytes()==DATA
         assert proxy.authenticated==origin.requests and proxy.authenticated>=3
         print("REAL_KERBEROS_SPNEGO_PASS",json.dumps({"bytes":len(DATA),"authenticatedTunnels":proxy.authenticated,"sha256Verified":True}))
