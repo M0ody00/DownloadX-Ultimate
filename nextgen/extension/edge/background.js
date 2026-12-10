@@ -1,6 +1,7 @@
 import { captureDecision, RecentCaptureGuard } from './capture-policy.mjs';
 import { TakeoverCoordinator } from './takeover.mjs';
 import {mediaDescriptor,mergeMedia} from './media-metadata.mjs';
+import {MediaBridge} from './media-bridge.mjs';
 import {IntegrationMonitor,normalizeHost,trustedExtensionPage} from './integration-monitor.mjs';
 
 const HOST='com.downloadx.host';
@@ -9,6 +10,7 @@ const defaults={ autoCapture:true,excludedHosts:[],language:'ar',showVideoButton
 const guard=new RecentCaptureGuard({ ttlMs: 120000 });
 const takeover=new TakeoverCoordinator(chrome);
 const monitor=new IntegrationMonitor(chrome);
+const mediaBridge=new MediaBridge(chrome);
 chrome.webRequest.onHeadersReceived?.addListener(e=>takeover.observe(e),{urls:['http://*/*','https://*/*']},['responseHeaders']);
 if(chrome.alarms){
  chrome.alarms.onAlarm.addListener(a=>{if(a.name==='dx-takeover-recovery')return takeover.recover().catch(()=>{});});
@@ -132,6 +134,7 @@ function updateMedia(event){
 chrome.webRequest.onHeadersReceived?.addListener(updateMedia,{urls:['http://*/*','https://*/*']},['responseHeaders']);
 chrome.webRequest.onCompleted.addListener(updateMedia,{urls:['http://*/*','https://*/*']},['responseHeaders']);
 function clearTab(tabId){
+ mediaBridge.clearTab(tabId);
  generation.set(tabId,(generation.get(tabId)||0)+1);
  const clear=(mediaQueues.get(tabId)||Promise.resolve()).catch(()=>{}).then(async()=>{
   await chrome.storage.session.remove('media_'+tabId);await chrome.storage.session.remove('media_meta_'+tabId);
@@ -142,6 +145,22 @@ function clearTab(tabId){
 chrome.tabs.onRemoved.addListener(clearTab);
 chrome.tabs.onUpdated?.addListener((id,change)=>{if(change.status==='loading'||change.url)return clearTab(id);});
 chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
+ if(['dx-media-catalog','dx-media-download','dx-media-cancel','dx-media-status'].includes(message?.type)){
+  if(!trustedExtensionPage(chrome,_sender)){respond({ok:false});return false;}
+  (async()=>{
+   if(message.type==='dx-media-status')return {ok:true,job:(await chrome.storage.session.get('dx_media_job')).dx_media_job||null};
+   if(message.type==='dx-media-cancel'){mediaBridge.cancel();return {ok:true};}
+   if(!Number.isInteger(message.tabId)||message.tabId<0)return {ok:false};
+   const validate=async url=>{
+    const tab=await chrome.tabs.get(message.tabId),settings=await getSettings();
+    if(!tab||tab.incognito||!httpURL(url)||excluded(url,settings)||excluded(tab.url,settings))return false;
+    const key='media_'+message.tabId;
+    return url===tab.url||((await chrome.storage.session.get(key))[key]||[]).includes(url);
+   };
+   if(message.type==='dx-media-catalog')return await validate(message.url)?mediaBridge.catalog(message.url,message.tabId):{ok:false};
+   return mediaBridge.download(message.selection,message.formatId,message.tabId,validate);
+  })().then(respond).catch(()=>respond({ok:false,code:'MEDIA_REQUEST_FAILED'}));return true;
+ }
   if(['dx-health','dx-queue','dx-site-policy','dx-queue-action'].includes(message?.type)){
     if(!trustedExtensionPage(chrome,_sender)){respond({ok:false});return false;}
     (async()=>{
