@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "DownloadX NextGen — Edge (staging)",
+  "name": "DownloadX Integration Module Ultimate — Edge",
   "description": "Authorized, safe browser download handoff for DownloadX. No cookie interception or DRM bypass.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "permissions": [
     "downloads",
     "contextMenus",
@@ -23,7 +23,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "DownloadX NextGen",
+    "default_title": "DownloadX Integration Ultimate",
     "default_popup": "popup.html"
   },
   "content_scripts": [
