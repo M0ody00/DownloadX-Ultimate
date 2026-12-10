@@ -364,6 +364,19 @@ jobs:
           } finally {
             if(-not $server.HasExited){Stop-Process -Id $server.Id -ErrorAction SilentlyContinue}
           }
+      - name: Verify Windows takeover launcher native messaging end-to-end
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: nextgen
+        run: |
+          $ErrorActionPreference='Stop'
+          $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+          $exe=Join-Path $env:RUNNER_TEMP ('DownloadX.TakeoverHost-'+[Guid]::NewGuid().ToString('N')+'.exe')
+          & $compiler /nologo /target:exe '/reference:System.Web.Extensions.dll' ('/out:'+$exe) (Join-Path (Get-Location).Path 'integration\TakeoverLauncher.cs')
+          if($LASTEXITCODE -ne 0){throw 'TAKEOVER_LAUNCHER_COMPILE_FAILED'}
+          $env:DX_TAKEOVER_LAUNCHER=$exe
+          node --test integration/takeover-host.test.mjs
+          if($LASTEXITCODE -ne 0){throw 'TAKEOVER_NATIVE_WINDOWS_RUNTIME_FAILED'}
       - name: Verify native browser-session completion host and WinForms receipt reader
         if: runner.os == 'Windows'
         shell: pwsh
