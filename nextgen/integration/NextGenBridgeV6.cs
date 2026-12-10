@@ -50,7 +50,7 @@ namespace DownloadXDesktop {
    return result.ToString();
   }
   public static Handle Launch(string canonicalRoot,string nodeExecutable,string url,string output,
-   int connections,int speedKBps,Action<Event> onEvent,Action<int> onExit, bool allowVerifiedLinkRenewal=false) {
+   int connections,int speedKBps,Action<Event> onEvent,Action<int> onExit, bool allowVerifiedLinkRenewal=false, Dictionary<string,object> advancedTransport=null) {
    if(String.IsNullOrWhiteSpace(canonicalRoot)||!Path.IsPathRooted(canonicalRoot))
     throw new ArgumentException("Canonical project root must be an absolute directory");
    if(connections<1||connections>12)throw new ArgumentOutOfRangeException("connections");
@@ -67,7 +67,7 @@ namespace DownloadXDesktop {
     schema=1,action="download",url=url,output=output,
     concurrency=connections,speedLimitKBps=speedKBps,
     adaptiveConcurrency=true,autoChunking=true,retries=3,allowHttp2=true,
-    allowVerifiedLinkRenewal=allowVerifiedLinkRenewal
+    allowVerifiedLinkRenewal=allowVerifiedLinkRenewal,advancedTransport=advancedTransport
    });
    // Framework 4.0 does not support ProcessStartInfo.StandardInputEncoding.
    // Escape non-ASCII UTF-16 units before writing JSON through the legacy
