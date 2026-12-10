@@ -51,14 +51,75 @@ export function buildCurlConfig(url,{method='GET',headers={},mode='http3',proxy=
 }
 // Delegate PAC/WPAD resolution to the current user's Windows system proxy API.
 // Direct results are accepted only if the caller explicitly permits them.
-export async function resolveWindowsProxy(url,{signal,timeoutMs=30000}={}){
+
+// WinHTTP evaluates an explicitly authorized PAC URL with auto-logon disabled.
+// Use the OS evaluator rather than executing PAC JavaScript in Node.
+const pacInterop = String.raw`
+using System;
+using System.Runtime.InteropServices;
+public static class DxPac {
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
+ public struct Options {
+  public uint Flags, DetectFlags;
+  [MarshalAs(UnmanagedType.LPWStr)] public string ConfigUrl;
+  public IntPtr Reserved;public uint ReservedValue;
+  [MarshalAs(UnmanagedType.Bool)] public bool AutoLogon;
+ }
+ [StructLayout(LayoutKind.Sequential)] public struct Info {
+  public uint Access;public IntPtr Proxy, Bypass;
+ }
+ [DllImport("winhttp.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+ static extern IntPtr WinHttpOpen(string agent,uint access,string proxy,string bypass,uint flags);
+ [DllImport("winhttp.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+ [return:MarshalAs(UnmanagedType.Bool)]
+ static extern bool WinHttpGetProxyForUrl(IntPtr session,string url,ref Options options,out Info info);
+ [DllImport("winhttp.dll")] static extern bool WinHttpCloseHandle(IntPtr handle);
+ [DllImport("kernel32.dll")] static extern IntPtr GlobalFree(IntPtr pointer);
+ public static string Resolve(string url,string pac) {
+  IntPtr session=WinHttpOpen("DownloadX PAC resolver",1,null,null,0);
+  if(session==IntPtr.Zero)throw new InvalidOperationException("PAC_SESSION_FAILED");
+  Info info=new Info();
+  try {
+   var options=new Options{Flags=2,ConfigUrl=pac,AutoLogon=false};
+   if(!WinHttpGetProxyForUrl(session,url,ref options,out info))
+     throw new InvalidOperationException("PAC_WINHTTP_ERROR_"+Marshal.GetLastWin32Error());
+   if(info.Access==1)return "DIRECT";
+   if(info.Access!=3||info.Proxy==IntPtr.Zero)throw new InvalidOperationException("PAC_NO_SUPPORTED_ROUTE");
+   return Marshal.PtrToStringUni(info.Proxy);
+  }finally{
+   if(info.Proxy!=IntPtr.Zero)GlobalFree(info.Proxy);
+   if(info.Bypass!=IntPtr.Zero)GlobalFree(info.Bypass);
+   WinHttpCloseHandle(session);
+  }
+ }
+}
+`;
+export function parsePacRoute(value){
+ const text=String(value).trim();
+ if(text==='DIRECT')return null;
+ // WinHTTP can return a list of alternatives. Never silently try another proxy
+ // or DIRECT; only the first explicitly resolved HTTP(S) proxy is accepted.
+ const first=text.split(';')[0].trim();
+ if(!first||/^(?:DIRECT|SOCKS|FTP)\b/i.test(first))throw fail('PAC_UNSUPPORTED_ROUTE');
+ const route=first.replace(/^PROXY\s+/i,'').replace(/^HTTPS\s+/i,'https://');
+ if(route.includes('=')||/\s/.test(route))throw fail('PAC_UNSUPPORTED_ROUTE');
+ return proxyURL(/^[a-z]+:\/\//i.test(route)?route:'http://'+route);
+}
+
+export async function resolveWindowsProxy(url,{signal,timeoutMs=30000,pacUrl=null}={}){
  if(process.platform!=='win32')throw fail('WINDOWS_SYSTEM_PROXY_REQUIRED');
  const root=process.env.SystemRoot||'C:\\Windows';
  const ps=path.join(root,'System32','WindowsPowerShell','v1.0','powershell.exe');
- const script="$ErrorActionPreference='Stop';$u=[Uri][Console]::In.ReadLine();"+
+ let script="$ErrorActionPreference='Stop';$u=[Uri][Console]::In.ReadLine();"+
   "$p=[Net.WebRequest]::GetSystemWebProxy();if($null -eq $p){throw 'PROXY_UNAVAILABLE'};"+
   "$r=$p.GetProxy($u);if($null -eq $r){throw 'PROXY_UNAVAILABLE'};"+
   "if($r.Equals($u)){[Console]::WriteLine('DIRECT')}else{[Console]::WriteLine($r.AbsoluteUri)}";
+ if(pacUrl){
+  const p=new URL(pacUrl);
+  if(!['http:','https:'].includes(p.protocol)||p.username||p.password||p.hash)throw fail('INVALID_EXPLICIT_PAC_URL');
+  pacUrl=p.href;
+  script="$ErrorActionPreference='Stop';$u=[Console]::In.ReadLine();$pac=[Console]::In.ReadLine();Add-Type -TypeDefinition @'\n"+pacInterop+"\n'@\n[Console]::WriteLine([DxPac]::Resolve($u,$pac));";
+ }
  return new Promise((resolve,reject)=>{
   const child=spawn(ps,['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,stdio:['pipe','pipe','pipe'],signal});
   let out='',overflow=false;
@@ -70,10 +131,10 @@ export async function resolveWindowsProxy(url,{signal,timeoutMs=30000}={}){
    clearTimeout(timer);
    try{if(code!==0||overflow)throw fail('PAC_RESOLUTION_FAILED');
     const result=out.trim();
-    resolve(result==='DIRECT'?null:proxyURL(result));
+    resolve(pacUrl?parsePacRoute(result):result==='DIRECT'?null:proxyURL(result));
    }catch(e){reject(e)}
   });
-  child.stdin.end(new URL(url).href+'\n');
+  child.stdin.end(new URL(url).href+'\n'+(pacUrl?pacUrl+'\n':''));
  });
 }
 function parseHeader(block){
@@ -97,13 +158,15 @@ export class CurlTransferBackend{
   this.mode=config.mode;this.curlPath=config.curlPath;this.caFile=config.caFile;
   this.timeoutMs=Math.max(1000,Math.min(300000,Number(timeoutMs)||30000));
   this.resolver=resolver;this.system=config.useSystemProxy===true;
+  this.pacUrl=config.pacUrl??null;
+  if(this.pacUrl){const u=new URL(this.pacUrl);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.hash)throw fail('INVALID_EXPLICIT_PAC_URL');this.pacUrl=u.href;}
   this.direct=config.allowSystemDirect===true;this.proxy=config.proxyUrl?proxyURL(config.proxyUrl):null;
   this.auth=config.proxyAuth??'none';
   if(!['none','ntlm','negotiate'].includes(this.auth))throw fail('INVALID_PROXY_AUTH_MODE');
-  if(this.mode==='http3'&&(this.system||this.proxy||this.auth!=='none'))throw fail('HTTP3_REQUIRES_DIRECT_HTTPS');
-  if(this.mode==='enterprise'&&this.system===!!this.proxy)throw fail('SELECT_ONE_SYSTEM_OR_EXPLICIT_PROXY');
+  if(this.mode==='http3'&&(this.system||this.pacUrl||this.proxy||this.auth!=='none'))throw fail('HTTP3_REQUIRES_DIRECT_HTTPS');
+  if(this.mode==='enterprise'&&Number(this.system)+Number(!!this.proxy)+Number(!!this.pacUrl)!==1)throw fail('SELECT_ONE_SYSTEM_OR_EXPLICIT_PROXY');
   const supplied=config.username!=null||config.password!=null;
-  if(supplied&&(this.system||this.auth==='none'||typeof config.username!=='string'||typeof config.password!=='string'||
+  if(supplied&&(this.system||this.pacUrl||this.auth==='none'||typeof config.username!=='string'||typeof config.password!=='string'||
      config.username.includes(':')))throw fail('EXPLICIT_PROXY_CREDENTIALS_REQUIRE_FIXED_AUTHENTICATED_PROXY');
   if(supplied)this.credentials=config.username+':'+config.password;
   else if(this.auth!=='none'){
@@ -127,8 +190,8 @@ export class CurlTransferBackend{
   if(this.closed||signal?.aborted)throw fail('Canceled');
   await this.capability();
   let proxy=this.proxy;
-  if(this.system){
-   proxy=await this.resolver(url,{signal,timeoutMs:this.timeoutMs});
+  if(this.system||this.pacUrl){
+   proxy=await this.resolver(url,{signal,timeoutMs:this.timeoutMs,pacUrl:this.pacUrl});
    if(proxy)proxy=proxyURL(proxy);
    else if(!this.direct)throw fail('SYSTEM_PROXY_DIRECT_NOT_AUTHORIZED');
   }
