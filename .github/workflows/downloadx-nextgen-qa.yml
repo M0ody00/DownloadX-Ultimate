@@ -105,10 +105,13 @@ jobs:
               using(var completed=new ManualResetEvent(false)) {
                 int code=-999, progress=0, success=0;
                 using(var handle=NextGenBridgeV6.Launch(args[0],args[1],args[2],args[3],4,0,
-                  e=>{if(e.State=="progress")Interlocked.Increment(ref progress);
+                  e=>{Console.WriteLine("BRIDGE_EVENT "+e.State+" bytes="+e.Bytes);
+                      if(e.State=="failed"||e.State=="canceled")Console.WriteLine("BRIDGE_DIAGNOSTIC "+e.Message);
+                      if(e.State=="progress")Interlocked.Increment(ref progress);
                       if(e.State=="success" && e.Bytes==1048576)Interlocked.Increment(ref success);},
                   c=>{code=c;completed.Set();})) {
                   if(!completed.WaitOne(90000)){handle.Cancel();return 11;}
+                  Console.WriteLine("BRIDGE_RESULT code="+code+" progress="+progress+" success="+success+" exists="+File.Exists(args[3]));
                   if(code!=0||progress==0||success!=1||!File.Exists(args[3]))return 12;
                 }
                 Console.WriteLine("BRIDGE_RUNTIME_PASS");
