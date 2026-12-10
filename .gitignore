@@ -1,0 +1,12 @@
+# Never commit personal downloads, credentials, or locally generated test data
+Data/
+Downloads/
+*.partial
+*.part
+*.tmp
+*.log
+node_modules/
+qa-unpack/
+**/.env
+**/.env.*
+**/*secret*

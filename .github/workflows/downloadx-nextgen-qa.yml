@@ -1,0 +1,65 @@
+name: DownloadX NextGen v7 / Independent Cloud QA
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - DownloadX-NextGen-v7-CloudQA-Ready.zip
+      - .github/workflows/downloadx-nextgen-qa.yml
+
+permissions:
+  contents: read
+
+jobs:
+  offline-source-tests:
+    name: ${{ matrix.os }} | Node 22 and bridge QA
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Check out private repository
+        uses: actions/checkout@v4
+      - name: Install Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify package SHA-256 and safely extract
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = Join-Path $env:GITHUB_WORKSPACE 'DownloadX-NextGen-v7-CloudQA-Ready.zip'
+          if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+            throw 'MISSING_SOURCE_ZIP: Upload DownloadX-NextGen-v7-CloudQA-Ready.zip to the repository root first.'
+          }
+          $expected = '132078b8c19736af0e89e8273be9bc24780c9772a1c51e53d2f4de5df681fc7e'
+          $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "SOURCE_PACKAGE_HASH_MISMATCH: expected $expected; got $actual" }
+          New-Item -ItemType Directory -Path qa-unpack -Force | Out-Null
+          Expand-Archive -LiteralPath $file -DestinationPath qa-unpack -Force
+          $source = 'qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA'
+          if (-not (Test-Path "$source/package.json")) { throw 'SOURCE_PACKAGE_ROOT_MISSING' }
+          Write-Output "VERIFIED_SOURCE_ZIP=$actual"
+      - name: Run independent source tests
+        working-directory: qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA
+        run: node --test
+      - name: Exercise forced termination and resume
+        working-directory: qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA
+        run: node qa/crash-resume.e2e.mjs
+      - name: Report feature acceptance gaps
+        working-directory: qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA
+        run: node qa/readiness.mjs --json
+      - name: Compile proposed C# bridge on Windows (isolated)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA
+        run: ./integration/Verify-Bridge-Compile.ps1
+      - name: Inspect Windows QA host (read-only)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: qa-unpack/DownloadX-NextGen-IntegrationPack-v7-CloudQA
+        run: ./integration/Inspect-Windows-Only.ps1
+
+# Passing hosted QA does NOT integrate the installed v0.9 EXE.
+# Real browser profiles, IDM comparison, and user-PC integration remain separate gates.
