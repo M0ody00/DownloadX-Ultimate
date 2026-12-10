@@ -546,8 +546,8 @@
     },
     {
       "path": "integration/native-media.mjs",
-      "bytes": 3726,
-      "sha256": "f21e02a82008ecc56e8afc2d239887f9e3be9960b9e7ad93e7c502cee8253404"
+      "bytes": 3777,
+      "sha256": "f9336c01a7e0cd4427e9dbb381c8cde9476e3ad677158b23fb1c0ce8d5c407bf"
     },
     {
       "path": "integration/native-media.test.mjs",
@@ -651,8 +651,8 @@
     },
     {
       "path": "qa/real-media.e2e.mjs",
-      "bytes": 5432,
-      "sha256": "e2428e33ee2fa33d22d51a4f99aa7bae3af154a6c62dbf446a52833c49b5ec21"
+      "bytes": 6293,
+      "sha256": "09052f28a9df915619d32aa11c81c522190a9fd3e061b75e045da4f6f24413b7"
     },
     {
       "path": "scheduler/Manage-Windows-Startup.ps1",
@@ -796,8 +796,8 @@
     },
     {
       "path": "video/catalog.test.mjs",
-      "bytes": 2549,
-      "sha256": "4fff4c4c7c0ae70a06859c914d9d1e06c6fb626088e2da9892a9282009c31776"
+      "bytes": 3138,
+      "sha256": "f9316258c14d9069242ff5803ca6c91e63c229df9927e5d71ccef9da1851383e"
     },
     {
       "path": "video/runner.mjs",
@@ -811,8 +811,8 @@
     },
     {
       "path": "video/video-plan.mjs",
-      "bytes": 4558,
-      "sha256": "6ae6c614a13caca7dfd2d6242a812617acf052ef7608ae791c37f590292e5a61"
+      "bytes": 4898,
+      "sha256": "547d6fae861667f65b9faa92c2462bdddf2eb4dda7a9f60c642fa0d4ec5c2d51"
     },
     {
       "path": "video/video-plan.test.mjs",
