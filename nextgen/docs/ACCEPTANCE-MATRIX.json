@@ -33,18 +33,20 @@
     {
       "id": "http3",
       "feature": "HTTP/3 QUIC client",
-      "implementedIn": "none",
+      "implementedIn": "candidate-curl-http3-strict",
       "offlineTests": false,
       "windowsIntegrated": false,
-      "productionCertified": false
+      "productionCertified": false,
+      "evidence": "Real HTTP/3-capable trusted curl required; strict protocol verification; QUIC fixture and installed wiring pending."
     },
     {
       "id": "session",
       "feature": "User-consented browser session handoff and expiring URLs",
-      "implementedIn": "none",
+      "implementedIn": "partial-browser-owned-signed-in-download",
       "offlineTests": false,
       "windowsIntegrated": false,
-      "productionCertified": false
+      "productionCertified": false,
+      "evidence": "Explicit HTTPS menu for Chromium, Edge and Firefox; browser owns session and file; native session handoff not implemented."
     },
     {
       "id": "chrome",
@@ -97,10 +99,11 @@
     {
       "id": "enterprise-proxy",
       "feature": "PAC and NTLM/Kerberos end-to-end support",
-      "implementedIn": "none",
+      "implementedIn": "candidate-curl-ntlm-spnego-windows-pac",
       "offlineTests": false,
       "windowsIntegrated": false,
-      "productionCertified": false
+      "productionCertified": false,
+      "evidence": "Explicit authenticated CONNECT and Windows system proxy resolver; actual corporate domain/PAC and installed integration pending."
     },
     {
       "id": "socks",
