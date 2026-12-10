@@ -46,8 +46,8 @@
     },
     {
       "path": "docs/ACCEPTANCE-MATRIX.json",
-      "bytes": 7440,
-      "sha256": "6c30442d24a08382f3bba5296ec97254fae58206bafa6b3c5baa25266aa3f48c"
+      "bytes": 8065,
+      "sha256": "3680dabf7116da72c3264c2c03a5ccbddb498563727e5fc608f322d5371bd191"
     },
     {
       "path": "docs/BENCHMARK-PROTOCOL.md",
@@ -131,8 +131,8 @@
     },
     {
       "path": "engine/lib/transport.mjs",
-      "bytes": 9355,
-      "sha256": "00ba27bae4f326821f10af4a15ad9134cf7877e838f33bd3f33ff9a57657e919"
+      "bytes": 10426,
+      "sha256": "e40c49c2f6d9ca18a5a034661676cf81407becddd78c6f18d03769583f661f28"
     },
     {
       "path": "engine/package.json",
@@ -166,8 +166,8 @@
     },
     {
       "path": "engine/test/http2.test.mjs",
-      "bytes": 3543,
-      "sha256": "aef92d80239a1aceaf5812a1fffd50e778bac5756e03a238e525b92185dd8d86"
+      "bytes": 4999,
+      "sha256": "7df2b0a061d1ab73972979916edbe97962ae73c84083898876be83dc50ecf395"
     },
     {
       "path": "engine/test/link-renewal.test.mjs",
