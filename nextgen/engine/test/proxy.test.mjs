@@ -91,3 +91,33 @@ test('refuses inline proxy passwords and unsupported proxy schemes',()=>{
  assert.throws(()=>new TransferTransport({proxy:{url:'http://u:p@localhost:8877'}}),/credentials/);
  assert.throws(()=>new TransferTransport({proxy:{url:'socks4://localhost:1080'}}),/Only HTTP and SOCKS5/);
 });
+
+test('HTTPS CONNECT 407 is a terminal authentication failure, never direct fallback', {timeout:5000}, async()=>{
+  const proxy=http.createServer();
+  let attempts=0;
+  proxy.on('connect',(_req,socket)=>{
+    attempts++;
+    socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n');
+  });
+  await listen(proxy);
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'dx-proxy-auth-'));
+  try{
+    await assert.rejects(downloadFile({url:'https://127.0.0.1:9/file',output:path.join(dir,'file.bin'),
+      retries:3,timeoutMs:500,proxy:{url:`http://127.0.0.1:${proxy.address().port}`}}), /PROXY_AUTH_REQUIRED/);
+    assert.equal(attempts,1);
+  }finally{await close(proxy);await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test('stalled CONNECT tunnel TLS handshake is bounded', {timeout:5000}, async()=>{
+  const proxy=http.createServer();
+  const sockets=new Set();
+  proxy.on('connect',(_req,socket)=>{
+    sockets.add(socket);socket.once('close',()=>sockets.delete(socket));
+    socket.on('error',()=>{});socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+  });
+  await listen(proxy);
+  const transport=new TransferTransport({timeoutMs:100,proxy:{url:`http://127.0.0.1:${proxy.address().port}`}});
+  try{
+    await assert.rejects(transport.request('https://127.0.0.1:9/file'),{code:'ETIMEDOUT'});
+  }finally{transport.close();for(const socket of sockets)socket.destroy();await close(proxy);}
+});
