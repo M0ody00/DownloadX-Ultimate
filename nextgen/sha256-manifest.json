@@ -796,8 +796,8 @@
     },
     {
       "path": "video/catalog.test.mjs",
-      "bytes": 3138,
-      "sha256": "f9316258c14d9069242ff5803ca6c91e63c229df9927e5d71ccef9da1851383e"
+      "bytes": 3559,
+      "sha256": "7791005624c26f20b46800fda20c83e005d23cae11826d74530fe18fb05f89c5"
     },
     {
       "path": "video/runner.mjs",
@@ -811,8 +811,8 @@
     },
     {
       "path": "video/video-plan.mjs",
-      "bytes": 4898,
-      "sha256": "547d6fae861667f65b9faa92c2462bdddf2eb4dda7a9f60c642fa0d4ec5c2d51"
+      "bytes": 5076,
+      "sha256": "cb6bdf025c58ec170800ef380c8311e324ab34a5d0deafe502e25b0ec93a78be"
     },
     {
       "path": "video/video-plan.test.mjs",
