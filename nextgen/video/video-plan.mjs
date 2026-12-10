@@ -25,6 +25,8 @@ export function planVideoCommand(input) {
   if (input.mode && !['download', 'analyze','catalog'].includes(input.mode)) throw new Error('Unsupported mode');
   const formatId=input.formatId;
   if(formatId!==undefined&&(typeof formatId!=='string'||! /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}$/.test(formatId)))throw new Error('Invalid format ID');
+  const formatKind=input.formatKind;
+  if(formatKind!==undefined&&(formatId===undefined||!['combined','video','audio','unknown'].includes(formatKind)))throw new Error('Invalid format kind');
   if(formatId!==undefined&&quality!=='best')throw new Error('Exact format selection requires best preset');
   if(input.audioFormat!==undefined&&!['mp3','m4a','opus','flac','wav'].includes(input.audioFormat))throw new Error('Unsupported audio format');
   const playlist = input.playlist === true;
@@ -54,7 +56,9 @@ export function planVideoCommand(input) {
   } else {
     if (playlist) args.push('--playlist-end', String(playlistEnd));
     args.push('--concurrent-fragments',String(fragments),'--retries','4','--fragment-retries','4');
-    args.push('-f', formatId===undefined?QUALITY[quality]:'b[format_id='+formatId+']/bv[format_id='+formatId+']+ba/ba[format_id='+formatId+']/all[format_id='+formatId+']');
+    const exact=formatId===undefined?null:'all[format_id='+formatId+']';
+    const selector=formatKind==='video'?exact+'+ba/'+exact:formatKind!==undefined?exact:formatId===undefined?QUALITY[quality]:'b[format_id='+formatId+']/bv[format_id='+formatId+']+ba/ba[format_id='+formatId+']/'+exact;
+    args.push('-f',selector);
     if (quality === 'audio') args.push('-x', '--audio-format', input.audioFormat||'mp3');
     else args.push('--merge-output-format', input.container === 'mkv' ? 'mkv' : 'mp4');
     if (subtitles !== 'none') {
