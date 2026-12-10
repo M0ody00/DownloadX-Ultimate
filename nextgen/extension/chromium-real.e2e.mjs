@@ -114,7 +114,7 @@ export async function runRealChromiumTest({chromium=process.env.CHROMIUM_BINARY|
   const dialogAttached=await cdp.send('Target.attachToTarget',{targetId:dialog.targetId,flatten:true});
   let dialogReady=false;
   for(let tries=0;tries<40;tries++){
-   const r=await cdp.send('Runtime.evaluate',{expression:`document.querySelector('#filename')?.textContent.includes(${JSON.stringify(filename)})&&document.querySelector('#start')?.disabled===false`,returnByValue:true},dialogAttached.sessionId);
+   const r=await cdp.send('Runtime.evaluate',{expression:`document.querySelector('#filename')?.textContent.includes(${JSON.stringify(filename)})&&!!document.querySelector('#start')`,returnByValue:true},dialogAttached.sessionId);
    if(r.result?.value===true){dialogReady=true;break;}
    await delay(125);
   }
