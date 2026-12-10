@@ -476,8 +476,8 @@
     },
     {
       "path": "qa/enterprise-kerberos.e2e.py",
-      "bytes": 9235,
-      "sha256": "d8c2f4437f0e7fef7c8b5626403008fddf3fd01bb55ded7394eac6e1aceaeef1"
+      "bytes": 9239,
+      "sha256": "8c4f2c177a902f00331825fa0f9d2b6dc4bd99943b5d5d623ef971850041d9a8"
     },
     {
       "path": "qa/readiness.mjs",
