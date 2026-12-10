@@ -18,7 +18,7 @@ function stubChrome(initial={}){
     session:{get:async key=>({[key]:session.get(key)}),set:async data=>{for(const [k,v] of Object.entries(data))session.set(k,v);},remove:async key=>session.delete(key)},
     onChanged:listeners.storage},
   webRequest:{onCompleted:listeners.requests},
-  tabs:{onRemoved:listeners.tabs,onUpdated:listeners.tabUpdated,sendMessage:async(id,msg)=>messages.push({id,msg})},
+  tabs:{get:async id=>({id,url:'https://example.net/page',incognito:false}),onRemoved:listeners.tabs,onUpdated:listeners.tabUpdated,sendMessage:async(id,msg)=>messages.push({id,msg})},
   windows:{create:async options=>{windows.push(options);return {id:123};}},
   action:{setBadgeText:async options=>badges.push(options)},
  };
@@ -123,4 +123,18 @@ test('MIME discovery recognizes extensionless audio and excludes stream fragment
  await stub.listeners.tabUpdated.trigger(8,{status:'loading'});
  assert.equal(stub.session.has('media_8'),false);
  assert.equal(stub.badges.at(-1).text,'');
+});
+
+test('observed direct audio can use explicit browser-owned session while manifests and arbitrary URLs cannot',async()=>{
+ const stub=stubChrome();await import(pathToFileURL(path.join(dir,'background.js')).href+'?observed-session');
+ const url='https://example.net/track',stream='https://example.net/live.m3u8';
+ await stub.listeners.requests.trigger({tabId:5,url,statusCode:200,method:'GET',responseHeaders:[{name:'Content-Type',value:'audio/mpeg'},{name:'Content-Length',value:'1234'}]});
+ await stub.listeners.requests.trigger({tabId:5,url:stream,statusCode:200,method:'GET',responseHeaders:[{name:'Content-Type',value:'application/vnd.apple.mpegurl'}]});
+ async function request(url,sender={url:'chrome-extension://dx-test/popup.html'}){return new Promise(resolve=>{void stub.listeners.onMessage.trigger({type:'dx-session-media',url,tabId:5},sender,resolve);});}
+ assert.equal((await request('https://example.net/unobserved.mp3')).ok,false);
+ assert.equal((await request(stream)).ok,false);
+ assert.equal((await request(url,{url:'https://example.net/page'})).ok,false);
+ assert.equal((await request(url)).ok,true);
+ assert.deepEqual(stub.sessionDownloads,[{url,saveAs:true,conflictAction:'uniquify'}]);
+ assert.equal(stub.sent.length,0);assert.equal(stub.getCanceled(),0);
 });
