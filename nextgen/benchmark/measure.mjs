@@ -53,25 +53,37 @@ export async function localBenchmark({ bytes = 4 * mib, rounds = 2, concurrency 
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const url = `http://127.0.0.1:${server.address().port}/benchmark.bin`;
-    for (const variant of [{ name: 'fixed', adaptiveConcurrency: false, autoChunking: false },
-      { name: 'adaptive', adaptiveConcurrency: true, autoChunking: false }]) {
-      const measured = [];
-      for (let round = 0; round < rounds; round++) {
+    const variants = [{ name: 'fixed', adaptiveConcurrency: false, autoChunking: false },
+      { name: 'adaptive', adaptiveConcurrency: true, autoChunking: false }];
+    const results = { fixed: [], adaptive: [] };
+    report.executionOrder = [];
+    // Alternate order within rounds to reduce warm-cache and host-load bias.
+    for (let round = 0; round < rounds; round++) {
+      for (const variant of (round % 2 ? [...variants].reverse() : variants)) {
+        report.executionOrder.push(variant.name);
         if (signal?.aborted) throw new Error('Benchmark canceled');
         const output = path.join(temp, `${variant.name}-${round}.bin`);
         const started = process.hrtime.bigint();
+        const cpuStart = process.cpuUsage();
         const result = await downloadFile({ url, output, concurrency, retries: 2,
           expectedSha256: sourceSha256, chunkBytes: 1024 * 1024, ...variant, signal });
         const seconds = Math.max(0.000001, Number(process.hrtime.bigint() - started) / 1e9);
+        const cpu = process.cpuUsage(cpuStart);
         const resultSha = crypto.createHash('sha256').update(await fs.readFile(output)).digest('hex');
         if (resultSha !== sourceSha256) throw new Error('BENCHMARK_INTEGRITY_FAILURE');
         report.protocols.push(result.protocol);
-        measured.push({ seconds: Number(seconds.toFixed(4)),
-          mibps: Number(((bytes / mib) / seconds).toFixed(4)), sha256Verified: true });
+        results[variant.name].push({ seconds: Number(seconds.toFixed(4)),
+          mibps: Number(((bytes / mib) / seconds).toFixed(4)), sha256Verified: true,
+          processCpuMs: Number(((cpu.user + cpu.system) / 1000).toFixed(3)),
+          processRssBytesAfterTransfer: process.memoryUsage().rss });
       }
-      report.variants[variant.name] = { rounds: measured,
-        medianMiBps: Number(median(measured.map(r => r.mibps)).toFixed(4)) };
     }
+    for (const [name, measured] of Object.entries(results)) {
+      report.variants[name] = { rounds: measured,
+        medianMiBps: Number(median(measured.map(r => r.mibps)).toFixed(4)),
+        medianProcessCpuMs: median(measured.map(r => r.processCpuMs)) };
+    }
+    report.resourceNote = 'Process CPU includes the local fixture server; RSS is a snapshot, not a peak. These are not isolated client or IDM measurements.';
     return report;
   } finally {
     await new Promise(resolve => server.close(resolve));
