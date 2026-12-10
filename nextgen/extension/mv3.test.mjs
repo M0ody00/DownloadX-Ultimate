@@ -6,13 +6,13 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const dir=path.join(path.dirname(fileURLToPath(import.meta.url)),'mv3');
 function event(){const listeners=[];return {addListener:f=>listeners.push(f),trigger:(...args)=>Promise.all(listeners.map(f=>f(...args)))};}
 function stubChrome(initial={}){
- const listeners={};for(const key of ['downloads','onInstalled','onStartup','onMessage','context','storage','requests','tabs'])listeners[key]=event();
- const sent=[],sessionDownloads=[];const saved={autoCapture:true,excludedHosts:[],language:'ar',...initial};
+ const listeners={};for(const key of ['downloadChanged','downloads','onInstalled','onStartup','onMessage','context','storage','requests','tabs'])listeners[key]=event();
+ const sent=[],sessionDownloads=[],downloadItems=new Map();const saved={autoCapture:true,excludedHosts:[],language:'ar',...initial};
  const session=new Map();let canceled=0;
  globalThis.chrome={
   runtime:{id:'dx-test',onInstalled:listeners.onInstalled,onStartup:listeners.onStartup,onMessage:listeners.onMessage,lastError:null,
    sendNativeMessage:(host,message,cb)=>{sent.push({host,message});cb({ok:true});}},
-  downloads:{onCreated:listeners.downloads,download:async o=>{sessionDownloads.push(o);return 99;},cancel:()=>{canceled++}},
+  downloads:{onCreated:listeners.downloads,onChanged:listeners.downloadChanged,search:async ({id})=>downloadItems.has(id)?[downloadItems.get(id)]:[],download:async o=>{sessionDownloads.push(o);return 99;},cancel:()=>{canceled++}},
   contextMenus:{onClicked:listeners.context,removeAll:async()=>{},create:()=>{},update:(_id,_data,cb)=>cb?.()},
   storage:{local:{get:async d=>({...d,...saved}),set:async v=>Object.assign(saved,v)},
     session:{get:async key=>({[key]:session.get(key)}),set:async data=>{for(const [k,v] of Object.entries(data))session.set(k,v);},remove:async key=>session.delete(key)},
@@ -20,7 +20,7 @@ function stubChrome(initial={}){
   webRequest:{onCompleted:listeners.requests},
   tabs:{onRemoved:listeners.tabs},
  };
- return {listeners,sent,saved,session,sessionDownloads,getCanceled:()=>canceled};
+ return {listeners,sent,saved,session,sessionDownloads,downloadItems,getCanceled:()=>canceled};
 }
 
 const manifest=JSON.parse(await fs.readFile(path.join(dir,'manifest.json'),'utf8'));
@@ -71,4 +71,21 @@ test('explicit signed-in session uses browser-owned HTTPS download and does not 
  await stub.listeners.context.trigger({menuItemId:'downloadx-session',linkUrl:'https://x.blocked.example/a.zip'},{});
  await stub.listeners.downloads.trigger({id:99,url:'https://files.example/a.zip',byExtensionId:'dx-test'});
  assert.equal(stub.sessionDownloads.length,1);assert.equal(stub.sent.length,0);assert.equal(stub.getCanceled(),0);
+});
+
+test('native session receipt is sent only for completed own downloads and contains no URL or session secrets',async()=>{
+ const stub=stubChrome();
+ await import(pathToFileURL(path.join(dir,'background.js')).href+'?receipt');
+ const item={id:99,byExtensionId:'dx-test',state:'complete',exists:true,fileSize:7,filename:'C:\\Downloads\\file.zip',
+   startTime:'2026-01-01T00:00:00Z',url:'https://example.org/file?secret=private'};
+ stub.downloadItems.set(99,{...item,state:'in_progress'});
+ await stub.listeners.downloadChanged.trigger({id:99,state:{current:'complete'}});
+ assert.equal(stub.sent.length,0);
+ stub.downloadItems.set(99,item);
+ await stub.listeners.downloadChanged.trigger({id:99,state:{current:'complete'}});
+ assert.equal(stub.sent.length,1);assert.equal(stub.sent[0].host,'com.downloadx.session');
+ assert.deepEqual(Object.keys(stub.sent[0].message).sort(),['browser','bytes','downloadId','filename','schema','startTime','type']);
+ stub.downloadItems.set(100,{...item,id:100,byExtensionId:'different'});
+ await stub.listeners.downloadChanged.trigger({id:100,state:{current:'complete'}});
+ assert.equal(stub.sent.length,1);
 });
