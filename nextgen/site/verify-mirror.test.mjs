@@ -59,12 +59,17 @@ test('mirror auditor rejects traversal paths in untrusted report',async()=>{
   assert.match(check.failures[0].error,/MIRROR_PATH_INVALID/);
  }finally{await clean(tmp);}
 });
-test('mirror auditor refuses symbolic links even when expected content matches',async()=>{
+test('mirror auditor refuses symbolic links even when expected content matches',async t=>{
  const {tmp,out}=await makeMirror();
  try{
   const r=JSON.parse(await fs.readFile(path.join(out,'mirror-report.json'),'utf8'));
   const file=path.join(out,r.pages[0].name),back=path.join(tmp,'outside.html');
-  await fs.copyFile(file,back);await fs.unlink(file);await fs.symlink(back,file);
+  await fs.copyFile(file,back);await fs.unlink(file);
+  try{await fs.symlink(back,file);}catch(error){
+   if(process.platform==='win32'&&['EPERM','EACCES','ENOSYS'].includes(error.code)){
+    t.skip('Windows account cannot create test symbolic links; auditor remains unchanged');return;
+   }throw error;
+  }
   const result=await verifyMirror(out);assert.equal(result.ok,false);
   assert.ok(result.failures.some(x=>x.error==='MIRROR_SYMLINK_REFUSED'));
  }finally{await clean(tmp);}
