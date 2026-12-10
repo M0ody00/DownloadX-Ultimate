@@ -33,20 +33,20 @@
     {
       "id": "http3",
       "feature": "HTTP/3 QUIC client",
-      "implementedIn": "candidate-curl-http3-strict",
-      "offlineTests": false,
+      "implementedIn": "verified-hosted-curl-http3",
+      "offlineTests": true,
       "windowsIntegrated": false,
       "productionCertified": false,
-      "evidence": "Real HTTP/3-capable trusted curl required; strict protocol verification; QUIC fixture and installed wiring pending."
+      "evidence": "Run 47 real HTTP/3 local QUIC 512 KiB ranged transfer with SHA256 on Windows. Installed curl and UI wiring pending."
     },
     {
       "id": "session",
       "feature": "User-consented browser session handoff and expiring URLs",
-      "implementedIn": "partial-browser-owned-signed-in-download",
+      "implementedIn": "candidate-browser-owned-session-native-completion",
       "offlineTests": false,
       "windowsIntegrated": false,
       "productionCertified": false,
-      "evidence": "Explicit HTTPS menu for Chromium, Edge and Firefox; browser owns session and file; native session handoff not implemented."
+      "evidence": "Browser-managed authenticated HTTPS transfer; separate native completed-file receipts and read-only history adapter. Browser/WinForms installed wiring pending."
     },
     {
       "id": "chrome",
@@ -246,10 +246,11 @@
     }
   ],
   "cloudEvidence": {
-    "runId": 48509971780,
-    "commit": "2c7c4ec8df22f667f2330909712a6a2bfbf01073",
-    "scope": "Hosted QA only; not installed application certification",
-    "sourceTestsPassedPerOS": 165,
-    "archivePublished": true
+    "runId": 48519176087,
+    "commit": "df1fc0a0af1ebae6b377d6cbceeb106f8d41985b",
+    "scope": "Hosted QA only",
+    "sourceTestsPassedPerOS": 173,
+    "archivePublished": true,
+    "http3Verified": true
   }
 }
