@@ -56,8 +56,11 @@ export function planVideoCommand(input) {
   } else {
     if (playlist) args.push('--playlist-end', String(playlistEnd));
     args.push('--concurrent-fragments',String(fragments),'--retries','4','--fragment-retries','4');
-    const exact=formatId===undefined?null:'all[format_id='+formatId+']';
-    const selector=formatKind==='video'?exact+'+ba/'+exact:formatKind!==undefined?exact:formatId===undefined?QUALITY[quality]:'b[format_id='+formatId+']/bv[format_id='+formatId+']+ba/ba[format_id='+formatId+']/'+exact;
+    // Older yt-dlp treats unquoted numeric format IDs as numbers (upstream #10403).
+    // ID alphabet validated above: literal inner quotes force exact string matching.
+    const filter=formatId===undefined?null:"[format_id='"+formatId+"']";
+    const exact=filter===null?null:'all'+filter;
+    const selector=formatKind==='video'?exact+'+ba/'+exact:formatKind!==undefined?exact:formatId===undefined?QUALITY[quality]:'b'+filter+'/bv'+filter+'+ba/ba'+filter+'/'+exact;
     args.push('-f',selector);
     if (quality === 'audio') args.push('-x', '--audio-format', input.audioFormat||'mp3');
     else args.push('--merge-output-format', input.container === 'mkv' ? 'mkv' : 'mp4');
