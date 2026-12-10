@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "DownloadX Integration Module Ultimate — Edge",
   "description": "Authorized, safe browser download handoff for DownloadX. No cookie interception or DRM bypass.",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "permissions": [
     "downloads",
     "contextMenus",
@@ -35,7 +35,8 @@
       "js": [
         "video-overlay.js"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_idle",
+      "all_frames": true
     }
   ],
   "minimum_chrome_version": "120"
