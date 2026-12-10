@@ -2,23 +2,33 @@ import path from 'node:path';
 
 const QUALITY = {
   best: 'bv*+ba/b',
-  '1080': 'bv*[height<=1080]+ba/b[height<=1080]/b',
-  '720': 'bv*[height<=720]+ba/b[height<=720]/b',
-  '480': 'bv*[height<=480]+ba/b[height<=480]/b',
+  '2160': 'bv*[height<=2160]+ba/b[height<=2160]',
+  '1440': 'bv*[height<=1440]+ba/b[height<=1440]',
+  '360': 'bv*[height<=360]+ba/b[height<=360]',
+  '240': 'bv*[height<=240]+ba/b[height<=240]',
+  '1080': 'bv*[height<=1080]+ba/b[height<=1080]',
+  '720': 'bv*[height<=720]+ba/b[height<=720]',
+  '480': 'bv*[height<=480]+ba/b[height<=480]',
   audio: 'ba/b',
 };
 
 export function planVideoCommand(input) {
   if (!input || typeof input !== 'object') throw new Error('Video options required');
   const url = new URL(input.url);
+  if (url.username||url.password||url.href.length>16000) throw new Error('Invalid media URL');
   if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Only HTTP(S) URLs are supported');
   if (!path.isAbsolute(input.directory || '')) throw new Error('Destination must be an absolute directory');
   if (!path.isAbsolute(input.ytDlp || '') || !path.isAbsolute(input.ffmpegDirectory || ''))
     throw new Error('Use locally verified absolute tool paths');
   const quality = input.quality || 'best';
-  if (!(quality in QUALITY)) throw new Error('Unsupported quality preset');
-  if (input.mode && !['download', 'analyze'].includes(input.mode)) throw new Error('Unsupported mode');
+  if (!Object.hasOwn(QUALITY,quality)) throw new Error('Unsupported quality preset');
+  if (input.mode && !['download', 'analyze','catalog'].includes(input.mode)) throw new Error('Unsupported mode');
+  const formatId=input.formatId;
+  if(formatId!==undefined&&(typeof formatId!=='string'||! /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}$/.test(formatId)))throw new Error('Invalid format ID');
+  if(formatId!==undefined&&quality!=='best')throw new Error('Exact format selection requires best preset');
+  if(input.audioFormat!==undefined&&!['mp3','m4a','opus','flac','wav'].includes(input.audioFormat))throw new Error('Unsupported audio format');
   const playlist = input.playlist === true;
+  if(input.mode==='catalog'&&playlist)throw new Error('Catalog requires a single media item');
   if (input.playlist !== undefined && typeof input.playlist !== 'boolean') throw new Error('Playlist mode must be boolean');
   const playlistEnd = input.playlistEnd ?? 20;
   if (!Number.isInteger(playlistEnd) || playlistEnd < 1 || playlistEnd > 100) throw new Error('Playlist limit must be 1–100');
@@ -37,13 +47,15 @@ export function planVideoCommand(input) {
     '--restrict-filenames', '--ffmpeg-location', input.ffmpegDirectory,
     '--newline', '--windows-filenames',
   ];
-  if (input.mode === 'analyze') {
+  if (input.mode === 'catalog') {
+    args.push('--dump-single-json','--skip-download','--no-playlist','--no-warnings');
+  } else if (input.mode === 'analyze') {
     args.push('--list-formats');
   } else {
     if (playlist) args.push('--playlist-end', String(playlistEnd));
     args.push('--concurrent-fragments',String(fragments),'--retries','4','--fragment-retries','4');
-    args.push('-f', QUALITY[quality]);
-    if (quality === 'audio') args.push('-x', '--audio-format', 'mp3');
+    args.push('-f', formatId===undefined?QUALITY[quality]:'b[format_id='+formatId+']/bv[format_id='+formatId+']+ba/ba[format_id='+formatId+']');
+    if (quality === 'audio') args.push('-x', '--audio-format', input.audioFormat||'mp3');
     else args.push('--merge-output-format', input.container === 'mkv' ? 'mkv' : 'mp4');
     if (subtitles !== 'none') {
       args.push('--write-subs','--sub-langs',languages.join(','));
