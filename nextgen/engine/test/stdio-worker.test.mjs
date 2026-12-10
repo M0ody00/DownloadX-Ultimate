@@ -62,3 +62,24 @@ test('stdio worker rejects oversize request and credentials embedded in URL', as
   assert.equal(credentials.code, 1);
   assert.match(credentials.lines.at(-1).message, /Credentials embedded/);
 });
+
+test('Windows UTF-8 BOM and CRLF framing preserve escaped Unicode output paths', async () => {
+  const server=http.createServer((req,res)=>{
+    res.writeHead(200,{'content-length':content.length});
+    res.end(req.method==='HEAD'?undefined:content);
+  });
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'dx-stdin-bom-'));
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  try {
+    const target=path.join(dir,'تحميل.bin');
+    const json=JSON.stringify({schema:1,action:'download',url:`http://127.0.0.1:${server.address().port}/file`,output:target})
+      .replace(/[^\x00-\x7F]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
+    const result=await run('\uFEFF'+json+'\r\n',16);
+    assert.equal(result.code,0,JSON.stringify(result.lines));
+    assert.equal(result.lines.at(-1).state,'success');
+    assert.deepEqual(await fs.readFile(target),content);
+  } finally {
+    await new Promise(resolve=>server.close(resolve));
+    await fs.rm(dir,{recursive:true,force:true});
+  }
+});
