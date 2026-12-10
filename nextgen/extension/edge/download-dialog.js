@@ -27,7 +27,7 @@ async function refresh(){
  for(const el of document.querySelectorAll('[data-text]'))el.textContent=t(el.dataset.text);
  $('notice').textContent=t('notice');
  $('browser').onclick=async()=>{try{const r=await chrome.runtime.sendMessage({type:'download-dialog-browser',id});if(r?.ok)window.close();else $('status').textContent=t('failed');}catch{window.close();}};
- $('start').onclick=async()=>{if(busy||submitted)return;busy=true;$('start').disabled=true;
+ $('start').onclick=async()=>{if(busy||['checking','transferring','complete','browser-complete'].includes(currentState))return;busy=true;$('start').disabled=true;
   try{const r=await chrome.runtime.sendMessage({type:'download-dialog-start',id});submitted=!!r?.ok;$('status').textContent=phase[lang][r?.state]||t(submitted?'sent':'failed');}catch{$('status').textContent=t('failed');}finally{busy=false;await refresh().catch(()=>{});}
  };
  await refresh();chrome.downloads.onChanged.addListener(delta=>{if(delta.id===id)refresh().catch(()=>{});});
