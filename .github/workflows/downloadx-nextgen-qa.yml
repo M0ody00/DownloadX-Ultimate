@@ -348,6 +348,69 @@ jobs:
           } finally {
             if(-not $server.HasExited){Stop-Process -Id $server.Id -ErrorAction SilentlyContinue}
           }
+      - name: Verify native browser-session completion host and WinForms receipt reader
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: nextgen
+        run: |
+          $ErrorActionPreference='Stop'
+          $root=Join-Path $env:RUNNER_TEMP ('dx-session-'+[Guid]::NewGuid().ToString('N'))
+          $folder=Join-Path $root 'Tools\BrowserSessionHost'
+          New-Item -ItemType Directory -Path $folder -Force | Out-Null
+          New-Item -ItemType File -Path (Join-Path $root 'portable.flag') | Out-Null
+          $exe=Join-Path $folder 'DownloadX.SessionHost.exe'
+          $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+          & $compiler /nologo /target:exe '/reference:System.Web.Extensions.dll' ('/out:'+$exe) './integration/BrowserSessionHost.cs'
+          if($LASTEXITCODE -ne 0){throw 'SESSION_HOST_COMPILE_FAILED'}
+          $env:DX_SESSION_ROOT=$root
+          $env:DX_SESSION_HOST=$exe
+          @'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs/promises';
+          import path from 'node:path';
+          import {spawnSync} from 'node:child_process';
+          const root=process.env.DX_SESSION_ROOT;
+          const file=path.join(root,'\u062a\u062d\u0645\u064a\u0644.zip');
+          await fs.writeFile(file,Buffer.from('session-owned-download'));
+          const bytes=(await fs.stat(file)).size;
+          const msg={schema:1,type:'browser-completed',browser:'chromium',downloadId:42,filename:file,bytes,startTime:'2026-01-01T00:00:00Z'};
+          function send(message){
+            const body=Buffer.from(JSON.stringify(message));const prefix=Buffer.alloc(4);prefix.writeUInt32LE(body.length);
+            const r=spawnSync(process.env.DX_SESSION_HOST,[],{input:Buffer.concat([prefix,body]),timeout:5000});
+            assert.ok(r.stdout&&r.stdout.length>4);
+            assert.equal(r.stdout.readUInt32LE(0),r.stdout.length-4);
+            return {code:r.status,msg:JSON.parse(r.stdout.subarray(4))};
+          }
+          const a=send(msg);assert.equal(a.code,0);assert.equal(a.msg.ok,true);
+          const b=send(msg);assert.equal(b.msg.duplicate,true);assert.equal(b.msg.receiptId,a.msg.receiptId);
+          assert.equal(send({...msg,bytes:bytes+1}).msg.ok,false);
+          assert.equal(send({...msg,url:'https://example.org/?token=test'}).msg.ok,false);
+          assert.equal(send({...msg,filename:'\\\\server\\share\\private.zip'}).msg.ok,false);
+          const folder=path.join(root,'State','BrowserReceipts');
+          assert.deepEqual(await fs.readdir(folder),[a.msg.receiptId+'.json']);
+          const receipt=JSON.parse(await fs.readFile(path.join(folder,a.msg.receiptId+'.json'),'utf8'));
+          assert.equal(receipt.filename,file);assert.equal(receipt.transferOwner,'browser');assert.equal(receipt.bytes,bytes);
+          assert.ok(!('url' in receipt));assert.equal((await fs.stat(file)).size,bytes);
+          console.log('BROWSER_SESSION_NATIVE_FRAME_PASS');
+          '@ | node --input-type=module
+          if($LASTEXITCODE -ne 0){throw 'SESSION_HOST_RUNTIME_FAILED'}
+          $harness=Join-Path $root 'HistoryHarness.cs'
+          @'
+          using System;
+          using DownloadXDesktop;
+          class HistoryHarness {
+            static int Main(string[] args) {
+              var records=BrowserSessionHistory.Read(args[0]);
+              if(records.Count!=1||!records[0].Exists||records[0].Browser!="chromium"||records[0].Bytes!=22)return 1;
+              Console.WriteLine("BROWSER_SESSION_HISTORY_PASS");return 0;
+            }
+          }
+          '@ | Set-Content -LiteralPath $harness -Encoding utf8
+          $history=Join-Path $root 'HistoryHarness.exe'
+          & $compiler /nologo /target:exe '/reference:System.Web.Extensions.dll' ('/out:'+$history) './integration/BrowserSessionHistory.cs' $harness
+          if($LASTEXITCODE -ne 0){throw 'SESSION_HISTORY_COMPILE_FAILED'}
+          & $history $root
+          if($LASTEXITCODE -ne 0){throw 'SESSION_HISTORY_RUNTIME_FAILED'}
       - name: Inspect Windows QA host (read-only)
         if: runner.os == 'Windows'
         shell: pwsh
