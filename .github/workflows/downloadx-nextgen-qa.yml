@@ -232,6 +232,16 @@ jobs:
           } finally {
             if(-not $server.HasExited){Stop-Process -Id $server.Id -ErrorAction SilentlyContinue}
           }
+      - name: Verify real Kerberos SPNEGO in isolated MIT realm
+        if: runner.os == 'Linux'
+        working-directory: nextgen
+        shell: bash
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends krb5-kdc krb5-admin-server krb5-user python3-gssapi
+          /usr/bin/python3 qa/enterprise-kerberos.e2e.py
       - name: Report feature acceptance gaps
         working-directory: nextgen
         run: node qa/readiness.mjs --json
@@ -360,7 +370,7 @@ jobs:
           New-Item -ItemType File -Path (Join-Path $root 'portable.flag') | Out-Null
           $exe=Join-Path $folder 'DownloadX.SessionHost.exe'
           $compiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
-          & $compiler /nologo /target:exe '/reference:System.Web.Extensions.dll' ('/out:'+$exe) './integration/BrowserSessionHost.cs'
+          & $compiler /nologo /target:exe '/reference:System.Web.Extensions.dll' ('/out:'+$exe) (Join-Path (Get-Location).Path 'integration\BrowserSessionHost.cs')
           if($LASTEXITCODE -ne 0){throw 'SESSION_HOST_COMPILE_FAILED'}
           $env:DX_SESSION_ROOT=$root
           $env:DX_SESSION_HOST=$exe
@@ -407,7 +417,7 @@ jobs:
           }
           '@ | Set-Content -LiteralPath $harness -Encoding utf8
           $history=Join-Path $root 'HistoryHarness.exe'
-          & $compiler /nologo /target:exe '/reference:System.Web.Extensions.dll' ('/out:'+$history) './integration/BrowserSessionHistory.cs' $harness
+          & $compiler /nologo /target:exe '/reference:System.Web.Extensions.dll' ('/out:'+$history) (Join-Path (Get-Location).Path 'integration\BrowserSessionHistory.cs') $harness
           if($LASTEXITCODE -ne 0){throw 'SESSION_HISTORY_COMPILE_FAILED'}
           & $history $root
           if($LASTEXITCODE -ne 0){throw 'SESSION_HISTORY_RUNTIME_FAILED'}
