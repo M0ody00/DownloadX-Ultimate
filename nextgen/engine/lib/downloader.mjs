@@ -16,7 +16,8 @@ const isRetryable = code => [408, 425, 429, 500, 502, 503, 504].includes(code);
 const strongEtag = value => value && !/^W\//i.test(value) ? value : null;
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 const statusError = (code, headers = {}) => Object.assign(new Error(code === 401 || code === 403 ?
-  `AUTH_REQUIRED HTTP ${code}; renew or authorize the source URL manually` : `HTTP ${code}`),
+  `AUTH_REQUIRED HTTP ${code}; renew or authorize the source URL manually` : code === 407 ?
+  'PROXY_AUTH_REQUIRED HTTP 407; verify configured proxy credentials' : `HTTP ${code}`),
   { status: code, retryable: isRetryable(code), retryAfterMs: retryAfterMs(headers['retry-after']) });
 
 async function atomicJson(file, obj) {
@@ -111,9 +112,9 @@ async function probe(transport, url, headers, signal, retries = 2) {
   try {
     head = await transport.request(url, { method: 'HEAD', headers, signal });
     head.stream.resume();
-    if (head.status === 401 || head.status === 403) throw statusError(head.status);
+    if ([401, 403, 407].includes(head.status)) throw statusError(head.status);
   } catch (err) {
-    if (err.status === 401 || err.status === 403 || signal?.aborted) throw err;
+    if ([401, 403, 407].includes(err.status) || signal?.aborted) throw err;
     head = null;
   }
   let rangeProbe;
@@ -155,8 +156,9 @@ async function probe(transport, url, headers, signal, retries = 2) {
     const length = text(head.headers['content-length']);
     if (/^\d+$/.test(length) && Number.isSafeInteger(Number(length))) size = Number(length);
   }
-  const etag = text(rangeProbe.headers.etag || head?.headers?.etag) || null;
-  const modified = text(rangeProbe.headers['last-modified'] || head?.headers?.['last-modified']) || null;
+  const compatibleHead = head?.status === 200 && head.finalUrl === rangeProbe.finalUrl ? head.headers : {};
+  const etag = text(rangeProbe.headers.etag || compatibleHead.etag) || null;
+  const modified = text(rangeProbe.headers['last-modified'] || compatibleHead['last-modified']) || null;
   return {
     size, supportsRanges,
     etag, modified,
@@ -380,7 +382,7 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
                   gate.throttle(err.retryAfterMs ?? 200 * (2 ** attempt), { status: err.status });
                 if (combined.aborted || attempt === o.retries || err.message.startsWith('SOURCE_CHANGED') ||
                     err.message.startsWith('Invalid Content-Range') || err.status === 401 || err.status === 403 ||
-                    err.status === 404 || err.status === 410 || err.status === 416) throw err;
+                    err.status === 407 || err.status === 404 || err.status === 410 || err.status === 416) throw err;
                 if (!gate.enabled) await delay(Math.min(30_000, err.retryAfterMs ?? 200 * 2 ** attempt), combined);
               } finally {
                 if (lease) gate.release();
@@ -435,7 +437,7 @@ export async function downloadFile(rawOptions, onProgress = () => {}) {
           break;
         } catch (err) {
           if (combined.aborted || attempt === o.retries || err.message.startsWith('SOURCE_CHANGED') ||
-              err.status === 401 || err.status === 403 || err.status === 404 || err.status === 410 ||
+              err.status === 401 || err.status === 403 || err.status === 407 || err.status === 404 || err.status === 410 ||
               err.message.includes('maximum allowed size')) throw err;
           await delay(Math.min(30_000, err.retryAfterMs ?? 200 * 2 ** attempt), combined);
         }
