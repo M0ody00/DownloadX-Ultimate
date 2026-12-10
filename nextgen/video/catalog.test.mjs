@@ -32,3 +32,12 @@ test('IPC catalog enforces analysis-only mode and returns safe catalog',async()=
  const r=await processRequest({schema:1,action:'video-catalog',options:{...base,mode:'download'}},{video:async opt=>{assert.equal(opt.mode,'catalog');return normalizeCatalog(fixture)}});
  assert.equal(r.action,'video-catalog');assert.equal(r.formats.length,2);
 });
+
+test('catalog stream kinds select precisely the observed format without unrelated quality fallback',()=>{
+ const selector=options=>{const a=planVideoCommand({...base,formatId:'137',...options}).args;return a[a.indexOf('-f')+1]};
+ assert.equal(selector({formatKind:'combined'}),'all[format_id=137]');
+ assert.equal(selector({formatKind:'audio'}),'all[format_id=137]');
+ assert.equal(selector({formatKind:'unknown'}),'all[format_id=137]');
+ assert.equal(selector({formatKind:'video'}),'all[format_id=137]+ba/all[format_id=137]');
+ assert.throws(()=>selector({formatKind:'arbitrary'}));
+});
