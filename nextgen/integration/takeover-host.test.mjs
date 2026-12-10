@@ -49,6 +49,7 @@ test('real framed native takeover host downloads exact attachment, rejects chang
  const token=crypto.randomUUID();
  const msg={schema:1,action:'prepare',token,url:base+'/file',filename:'archive.zip',bytes:bytes.length,etag,mime:'application/zip'};
  try{
+  const probe=await launch(),nonce=crypto.randomUUID();probe.send({schema:1,action:'health',token:nonce});const health=await probe.until('health');assert.equal(health.token,nonce);assert.equal(health.ok,true);assert.equal(health.protocol,1);assert.ok(health.nodeMajor>=22);
   const h=await launch();h.send(msg);const ready=await h.until('ready');assert.equal(ready.bytes,bytes.length);
   assert.equal(await fs.stat(path.join(temp,'Downloads')).then(()=>true,()=>false),false,'no output before browser pause/start');
   h.send({schema:1,action:'start',token});const result=await h.until('complete');
