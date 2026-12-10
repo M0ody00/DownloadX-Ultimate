@@ -2,6 +2,8 @@
 // browser cancellation is allowed only after a verified completed native file.
 export const TAKEOVER_HOST='com.downloadx.takeover';
 const TTL=120000;
+const binaryFile=/^(?:application\/(?:octet-stream|zip|x-zip-compressed|pdf|x-7z-compressed|x-rar-compressed|vnd\.rar|gzip|x-tar|x-msdownload|vnd\.android\.package-archive)|(?:audio|video|image)\/[a-z0-9.+-]+)$/i;
+const directFile=/\.(?:zip|7z|rar|tar|gz|pdf|exe|msi|apk|mp4|webm|mkv|mp3|wav|flac|m4a|png|jpe?g|webp)(?:[?#]|$)/i;
 const validTag=x=>typeof x==='string'&&/^"[^"\r\n]{1,512}"$/.test(x);
 const type=x=>String(x||'').split(';')[0].trim().toLowerCase();
 const validURL=x=>{try{const u=new URL(x);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=16000}catch{return false}};
@@ -13,7 +15,7 @@ export function observedIdentity(event,now=Date.now()){
  const bytes=Number(h['content-length']),mime=type(h['content-type']);
  if(!Number.isSafeInteger(bytes)||bytes<=0||!mime||/^(text\/html|application\/xhtml\+xml)$/.test(mime))return null;
  // Only attachment responses. Do not replay navigations, POST or session-only requests.
- if(!/^attachment(?:;|$)/i.test(String(h['content-disposition']||'')))return null;
+ if(!/^attachment(?:;|$)/i.test(String(h['content-disposition']||''))&&!(binaryFile.test(mime)&&directFile.test(event.url)))return null;
  return {url:event.url,bytes,etag:h.etag,mime,at:now};
 }
 export function matchIdentity(item,observations,now=Date.now()){
@@ -26,11 +28,11 @@ export function matchIdentity(item,observations,now=Date.now()){
  return {...matches[0],filename:safeName(item.filename||new URL(url).pathname)};
 }
 export class TakeoverCoordinator {
- constructor(api,{readyTimeoutMs=12000,progressTimeoutMs=90000}={}){
-  this.api=api;this.readyTimeoutMs=readyTimeoutMs;this.progressTimeoutMs=progressTimeoutMs;
+ constructor(api,{readyTimeoutMs=12000,progressTimeoutMs=90000,maxActive=3}={}){
+  this.api=api;this.readyTimeoutMs=readyTimeoutMs;this.progressTimeoutMs=progressTimeoutMs;this.maxActive=Math.max(1,Math.min(6,maxActive));
   this.active=new Map();this.observed=[];this.busy=new Set();this.optedOut=new Set();this.waiting=new Set();
  }
- observe(event){const now=Date.now(),v=observedIdentity(event,now);this.observed=this.observed.filter(x=>now-x.at<TTL).slice(-199);if(v)this.observed.push(v);}
+ observe(event){const now=Date.now(),v=observedIdentity(event,now);this.observed=this.observed.filter(x=>now-x.at<TTL).slice(-199);if(event?.method&&event.method!=='GET'){this.observed=this.observed.filter(x=>x.url!==event.url);return;}if(v)this.observed.push(v);}
  async publish(id,state,extra={}){
   try{await this.api.storage.session.set({['takeover_status_'+id]:{state,...extra,at:Date.now()}})}catch{}
  }
@@ -51,6 +53,7 @@ export class TakeoverCoordinator {
   if(manual)this.optedOut.delete(id);
   if(this.optedOut.has(id))return {ok:false,state:'browser-fallback'};
   if(this.active.has(id)||this.busy.has(id))return {ok:true,state:'pending'};
+  if(this.active.size+this.busy.size>=this.maxActive){await this.publish(id,'browser-fallback',{reason:'native-capacity'});return {ok:false,state:'browser-fallback'};}
   this.busy.add(id);
   try{
    const item=await this.lookup(id);
@@ -68,6 +71,7 @@ export class TakeoverCoordinator {
      identity=matchIdentity(current,this.observed);
     }
    }
+   if(this.optedOut.has(id))return {ok:false,state:'browser-fallback'};
    if(current?.state==='complete'){await this.publish(id,'browser-complete');return {ok:true,state:'browser-complete'};}
    if(!identity||!this.api.runtime.connectNative){await this.publish(id,'browser-fallback',{reason:!identity?'identity-unavailable':'host-unavailable'});return {ok:false,state:'browser-fallback'};}
    const token=crypto.randomUUID();
@@ -113,7 +117,7 @@ export class TakeoverCoordinator {
    if(m.verified!==true||m.bytes!==r.identity.bytes||m.etag!==r.identity.etag||
      !/^[a-f0-9]{64}$/.test(m.sha256||'')||typeof m.filename!=='string'||!m.filename||r.stopRequested)return this.fail(r);
    const item=await this.lookup(r.id);
-   if(!item||item.startTime!==r.startTime||item.state!=='in_progress'||!item.paused||item.danger!=='safe')return this.fail(r);
+   if(!item||item.startTime!==r.startTime||item.state!=='in_progress'||!item.paused||item.danger!=='safe'||r.stopRequested)return this.fail(r);
    // The native target is a distinct path. No completed browser file is removed.
    await this.api.downloads.cancel(r.id);
    await this.publish(r.id,'complete',{bytes:m.bytes,totalBytes:m.bytes,filename:m.filename,sha256:m.sha256});
