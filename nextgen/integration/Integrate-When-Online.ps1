@@ -19,6 +19,7 @@ if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {throw 'PACKAGE_
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 if ($manifest.schema -ne 7 -or $manifest.version -ne 'v7') {throw 'UNEXPECTED_PACKAGE_MANIFEST'}
 $entries = $manifest.files
+$seen = @{}
 if ($entries.Count -lt 65) {throw 'PACKAGE_FILE_LIST_INCOMPLETE'}
 foreach ($entry in $entries) {
   $relative = [string]$entry.path
@@ -26,10 +27,14 @@ foreach ($entry in $entries) {
       $relative.Contains('\\') -or $relative -notmatch '^[a-zA-Z0-9_./-]+$') {
     throw ('PACKAGE_PATH_INVALID: ' + $relative)
   }
+  if($seen.ContainsKey($relative)){throw ('DUPLICATE_PACKAGE_PATH: '+$relative)}
+  $seen[$relative]=$true
   $source = Join-Path $pack ($relative.Replace('/', '\'))
   if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {throw ('PACKAGE_FILE_MISSING: ' + $relative)}
   $item = Get-Item -LiteralPath $source -Force
   if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {throw ('PACKAGE_SYMLINK_REFUSED: ' + $relative)}
+  if($item.Length -ne [long]$entry.bytes){throw ('PACKAGE_LENGTH_MISMATCH: '+$relative)}
+  for($parent=$item.Directory;$parent -and $parent.FullName -ne $pack;$parent=$parent.Parent){if($parent.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'PACKAGE_PARENT_REPARSE_POINT_REFUSED'}}
   $actual = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
   if ($actual -ne ([string]$entry.sha256).ToLowerInvariant()) {throw ('PACKAGE_HASH_MISMATCH: ' + $relative)}
 }
@@ -65,12 +70,19 @@ if (Test-Path -LiteralPath $destination) {throw 'NEXTGEN_SOURCE_ALREADY_EXISTS_R
 $pending = Join-Path $sourceRoot ('NextGen.pending-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $pending -ErrorAction Stop | Out-Null
 # A failed copy leaves its uniquely identified pending folder intact for review.
-foreach ($folder in @('engine','extension','scheduler','video','site','batch','benchmark','security','docs','qa','integration','.github')) {
-  Copy-Item -LiteralPath (Join-Path $pack $folder) -Destination (Join-Path $pending $folder) -Recurse -ErrorAction Stop
+# Known top-level components, only manifest-authenticated files are copied.
+$allowedFolders=@('engine','extension','scheduler','video','site','batch','benchmark','security','docs','qa','integration','.github')
+$allowedRoot=@('README.md','package.json','nextgen.mjs','nextgen.test.mjs')
+foreach ($entry in $entries){
+  $relative=[string]$entry.path
+  $parts=$relative.Split('/')
+  if(($parts.Count -gt 1 -and $parts[0] -notin $allowedFolders) -or ($parts.Count -eq 1 -and $relative -notin $allowedRoot)){throw 'UNEXPECTED_PACKAGE_COMPONENT'}
+  $from=Join-Path $pack ($relative.Replace('/', '\'))
+  $to=Join-Path $pending ($relative.Replace('/', '\'))
+  New-Item -ItemType Directory -Path (Split-Path -Parent $to) -Force | Out-Null
+  Copy-Item -LiteralPath $from -Destination $to -ErrorAction Stop
 }
-foreach ($name in @('README.md','package.json','sha256-manifest.json','nextgen.mjs','nextgen.test.mjs')) {
-  Copy-Item -LiteralPath (Join-Path $pack $name) -Destination (Join-Path $pending $name) -ErrorAction Stop
-}
+Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $pending 'sha256-manifest.json') -ErrorAction Stop
 foreach ($entry in $entries) {
   $relative = [string]$entry.path
   $target = Join-Path $pending ($relative.Replace('/', '\'))
