@@ -7,6 +7,11 @@ import { Socks5HttpAgent, Socks5HttpsAgent } from './socks5.mjs';
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 const SENSITIVE = /^(?:authorization|proxy-authorization|cookie|cookie2|referer|x-.*(?:auth|token|key|secret|session|csrf))$/i;
 
+export function stripOriginCredentials(headers) {
+  return Object.fromEntries(Object.entries(headers).filter(([name]) => !SENSITIVE.test(name)));
+}
+const timeoutError = () => Object.assign(new Error('Download request timed out'), { code: 'ETIMEDOUT' });
+
 export class TransferTransport {
   constructor({ timeoutMs = 30000, concurrency = 6, allowHttp2 = true, tlsOptions = {}, proxy = null } = {}) {
     this.timeoutMs = timeoutMs;
@@ -91,7 +96,7 @@ export class TransferTransport {
         resolve({ status: res.statusCode, headers: res.headers, stream: res, protocol: `HTTP/${res.httpVersion}` });
       });
       req.once('error', reject);
-      req.once('timeout', () => req.destroy(new Error('Download request timed out')));
+      req.once('timeout', () => req.destroy(timeoutError()));
       if (signal) {
         if (signal.aborted) req.destroy(signal.reason instanceof Error ? signal.reason : new Error('Canceled'));
         else {
@@ -117,6 +122,8 @@ export class TransferTransport {
       try { stream = session.request(h, { endStream: true }); }
       catch (err) { reject(err); return; }
       stream.on('error', err => { if (!settled) { settled = true; reject(err); } });
+      // Bound stalled streams independently, without terminating healthy siblings.
+      stream.setTimeout(this.timeoutMs, () => stream.destroy(timeoutError()));
       stream.once('response', responseHeaders => {
         if (settled) return;
         settled = true;
@@ -144,6 +151,7 @@ export class TransferTransport {
     if (!['http:', 'https:'].includes(current.protocol)) throw new Error('Unsupported URL scheme');
     if (current.username || current.password) throw new Error('Credentials embedded in URL are not supported');
     let fields = { ...headers, 'accept-encoding': 'identity', 'user-agent': 'DownloadX-NextGen/0.1' };
+    let crossedOrigin = false;
     for (let hops = 0; hops <= maxRedirects; hops++) {
       if (signal?.aborted) throw new Error('Canceled');
       const origin = current.origin;
@@ -159,7 +167,7 @@ export class TransferTransport {
         }
       }
       if (!reply) reply = await this.oneHttp1(current.href, { method, headers: fields, signal });
-      if (!REDIRECTS.has(reply.status)) return { ...reply, finalUrl: current.href };
+      if (!REDIRECTS.has(reply.status)) return { ...reply, finalUrl: current.href, crossedOrigin };
       const location = reply.headers.location;
       reply.stream.resume(); // drain to return the connection to its keep-alive pool
       if (!location) throw new Error(`Redirect ${reply.status} missing Location`);
@@ -169,7 +177,8 @@ export class TransferTransport {
       if (next.username || next.password) throw new Error('Credentials embedded in redirect URL are not supported');
       if (current.protocol === 'https:' && next.protocol === 'http:') throw new Error('HTTPS downgrade blocked');
       if (next.origin !== current.origin) {
-        fields = Object.fromEntries(Object.entries(fields).filter(([name]) => !SENSITIVE.test(name.toLowerCase())));
+        crossedOrigin = true;
+        fields = stripOriginCredentials(fields);
       }
       current = next;
     }
